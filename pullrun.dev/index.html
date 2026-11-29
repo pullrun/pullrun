@@ -255,9 +255,20 @@ p{color:var(--muted)}
 
 /* demo */
 .progression{display:flex;flex-wrap:wrap;align-items:center;gap:8px 0;margin:0 0 30px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;font-family:var(--mono);font-size:.68rem;color:var(--muted)}
-.progression span{display:inline-flex;align-items:center}
-.progression span:not(:last-child)::after{content:"→";color:var(--faint);margin:0 12px}
+.progression span,.progression button{display:inline-flex;align-items:center;font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;font-family:var(--mono);font-size:.68rem}
+.progression button:hover{color:var(--ink)}
+.progression span:not(:last-child)::after,.progression button:not(:last-child)::after{content:"→";color:var(--faint);margin:0 12px}
 .progression b{color:var(--accent);font-weight:500;margin-right:6px}
+.viz{border:1px solid var(--line);background:var(--surface);padding:16px 18px;margin:0 0 20px;border-radius:var(--radius)}
+.viz-head{display:flex;justify-content:space-between;gap:12px;font-family:var(--mono);font-size:.64rem;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);margin-bottom:12px}
+.viz-row{display:grid;grid-template-columns:150px 1fr 105px;gap:14px;align-items:center;padding:5px 0}
+.viz-label{font-size:.78rem;color:var(--ink)}
+.viz-track{height:8px;background:var(--surface-2);border:1px solid var(--line);position:relative;overflow:hidden}
+.viz-fill{display:block;height:100%;background:var(--ink)}
+.viz-fill.normal{background:var(--accent)}
+.viz-fill.fork{background:var(--accent-2)}
+.viz-val{font-family:var(--mono);font-size:.7rem;text-align:right;color:var(--muted);white-space:nowrap}
+.viz figcaption{font-size:.68rem;color:var(--faint);margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .demo-grid{display:grid;grid-template-columns:minmax(240px,.38fr) 1fr;gap:clamp(24px,4vw,48px);align-items:start}
 .demo-nav{display:grid;border-top:1px solid var(--line)}
 .demo-nav button{text-align:left;display:grid;grid-template-columns:30px 1fr;gap:10px;padding:16px 0;border-bottom:1px solid var(--line);color:var(--muted);transition:.18s}
@@ -381,7 +392,9 @@ tr:hover td{background:var(--surface)}
   .cases{grid-template-columns:1fr}
   .case{min-height:auto}
   .progression{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:.64rem}
-  .progression span:not(:last-child)::after{display:none}
+  .progression span:not(:last-child)::after,.progression button:not(:last-child)::after{display:none}
+  .viz-row{grid-template-columns:105px 1fr 82px;gap:8px}
+  .viz-label{font-size:.7rem}
   .demo-nav{grid-template-columns:1fr}
   .demo-nav button{border-right:0}
   .trust-grid{grid-template-columns:1fr 1fr}
@@ -499,7 +512,7 @@ tr:hover td{background:var(--surface)}
     <div class="wrap">
       <div class="section-head">
         <div><p class="kicker"><span class="num">00</span> The gap</p><h2>Agents need to run code. Safely, fast, cheaply.</h2></div>
-        <p class="lede">Docker gives you containers; it does not give you a per-task isolation boundary, a memory snapshot, and a policy gate. Pullrun does.</p>
+        <p class="lede">Docker gives you containers. Pullrun adds VM isolation for untrusted tasks, memory snapshots, and opt-in egress policies — all using the same OCI image.</p>
       </div>
       <div class="split">
         <div class="stack">
@@ -633,7 +646,12 @@ hi</div><button class="copy" data-copy="#panel-boot .code" type="button">Copy</b
         <div><p class="kicker"><span class="num">03</span> Terminal</p><h2>See the actual commands.</h2></div>
         <p class="lede">No autoplay and no fake typing. Pick a scenario, read the expected output, copy what you need.</p>
       </div>
-      <div class="progression" aria-label="Sandbox lifecycle"><span><b>01</b> Create sandbox</span><span><b>02</b> Execute workload</span><span><b>03</b> Snapshot state</span><span><b>04</b> Restore or fork</span></div>
+      <div class="progression" aria-label="Sandbox lifecycle">
+        <button type="button" data-demo="demo-agent"><b>01</b> Create sandbox</button>
+        <button type="button" data-demo="demo-agent"><b>02</b> Execute workload</button>
+        <button type="button" data-demo="demo-snapshot"><b>03</b> Snapshot state</button>
+        <button type="button" data-demo="demo-snapshot"><b>04</b> Restore or fork</button>
+      </div>
       <div class="demo-grid" data-tabs>
         <div class="demo-nav" role="tablist" aria-label="Terminal scenarios">
           <button role="tab" id="demo-agent" aria-controls="panel-agent" aria-selected="true" data-flow="boot"><span class="dn">01</span><span><span class="dt">Agent sandbox</span><span class="dd">MCP + microVM</span></span></button>
@@ -660,7 +678,7 @@ hi</div><button class="copy" data-copy="#panel-boot .code" type="button">Copy</b
 <span class="term-ok">✓</span> snap-18eacd · 8192 logical · 441 unique (27.6 MiB)
 <span class="term-ok">✓</span> second snapshot · 194 new pages (97.6% reused)
 <span class="term-ok">✓</span> AES-256-GCM · 195 ms
-<span class="term-cmd">$</span> pullrun snapshot restore --fork snap-18eacd
+<span class="term-cmd">$</span> pullrun snapshot restore snap-18eacd
 <span class="term-ok">✓</span> normal restore: 153 ms
 <span class="term-cmd">$</span> pullrun snapshot restore --fork snap-18eacd
 <span class="term-ok">✓</span> fork ready: 153 ms · isolated tap
@@ -703,6 +721,13 @@ pullrun-vm       pullrun-vm
         <p class="lede">Different operations, different costs. We separate cold boot, memory restore, and container run instead of collapsing them into one hero number.</p>
       </div>
       <div class="bench-wrap">
+        <figure class="viz" aria-label="Latency comparison on a 512 MiB guest: VM cold boot 200 to 500 milliseconds, normal restore about 150 milliseconds, fork restore 142 to 483 milliseconds">
+          <div class="viz-head"><span>Same 512 MiB guest</span><span>bars scaled to 500 ms</span></div>
+          <div class="viz-row"><span class="viz-label">VM cold boot</span><div class="viz-track"><span class="viz-fill cold" style="width:100%"></span></div><span class="viz-val">200–500 ms</span></div>
+          <div class="viz-row"><span class="viz-label">Normal restore</span><div class="viz-track"><span class="viz-fill normal" style="width:30%"></span></div><span class="viz-val">~150 ms</span></div>
+          <div class="viz-row"><span class="viz-label">Fork restore</span><div class="viz-track"><span class="viz-fill fork" style="width:97%"></span></div><span class="viz-val">142–483 ms</span></div>
+          <figcaption>Ranges are measured spread, not percentiles. Normal restore and fork use the same snapshot; fork adds an isolated tap/bridge.</figcaption>
+        </figure>
         <div class="table-scroll">
           <table>
             <caption class="sr-only">Measured Pullrun performance against Docker Desktop where applicable</caption>
@@ -716,11 +741,11 @@ pullrun-vm       pullrun-vm
               <tr><td>Normal memory restore</td><td class="num">~150 ms</td><td class="num">N/A</td><td class="mut">single restore</td></tr>
               <tr><td>Fork restore</td><td class="num">142–483 ms</td><td class="num">N/A</td><td class="mut">9 concurrent forks</td></tr>
               <tr><td>Page sharing, snapshot 2</td><td class="num">97.6%</td><td class="num">N/A</td><td class="mut">8192 logical → 194 new</td></tr>
-              <tr><td>Binary size</td><td class="num">~20 MB</td><td class="num">~75 MB</td><td class="mut">stripped CLI + runtime</td></tr>
+              <tr><td>Stripped CLI + runtime</td><td class="num">~20 MB</td><td class="num">—</td><td class="mut">Docker Desktop is an app bundle; not comparable</td></tr>
             </tbody>
           </table>
         </div>
-        <details class="method"><summary>Method and hardware</summary><p><b>Hardware:</b> first pull, container run, Apple VM boot and binary size on Apple M3, macOS 14, cold cache, alpine:3.18, Docker Desktop 4.27. Firecracker and snapshot figures on a Linux KVM x86_64 host, Firecracker 1.18.0, 512 MiB guest, release runtime. <b>Repetition:</b> pull/run figures use hyperfine with at least 10 iterations and report the mean; snapshot figures are single-host runs, so the ranges are real spread, not percentiles. <b>Normal restore</b> is one snapshot resume (153 ms measured); <b>fork restore</b> is 9 concurrent forks (142–483 ms).</p><p><b>Snapshot arithmetic:</b> a 512 MiB guest has 8192 logical 64 KiB pages. The first snapshot stored 441 unique pages (27.6 MiB). A second, identical VM wrote 194 new pages; 97.6% = (8192 − 194) / 8192. The 441 and 194 numbers are different measurements — total unique pages vs newly written pages.</p><p><b>Reproduce:</b> <a href="https://github.com/pullrun/pullrun/blob/main/hack/bench.sh" target="_blank" rel="noopener">hack/bench.sh</a> · <a href="https://github.com/pullrun/pullrun/blob/main/hack/snapshot-bench.sh" target="_blank" rel="noopener">hack/snapshot-bench.sh</a>. No multi-host distribution or formal benchmark suite is claimed.</p></details>
+        <details class="method"><summary>Method and hardware</summary><p><b>Hardware:</b> first pull, container run and Apple VM boot on Apple M3, macOS 14, cold cache, alpine:3.18, Docker Desktop 4.27. Firecracker and snapshot figures on a Linux KVM x86_64 host, Firecracker 1.18.0, 512 MiB guest, release runtime. <b>Repetition:</b> pull/run figures use hyperfine with at least 10 iterations and report the mean; snapshot figures are single-host runs, so the ranges are real spread, not percentiles. <b>Normal restore</b> is one snapshot resume (153 ms measured); <b>fork restore</b> is 9 concurrent forks (142–483 ms).</p><p><b>Snapshot arithmetic:</b> a 512 MiB guest has 8192 logical 64 KiB pages. The first snapshot stored 441 unique pages (27.6 MiB). A second, identical VM wrote 194 new pages; 97.6% = (8192 − 194) / 8192. The 441 and 194 numbers are different measurements — total unique pages vs newly written pages.</p><p><b>Reproduce:</b> <a href="https://github.com/pullrun/pullrun/blob/main/hack/bench.sh" target="_blank" rel="noopener">hack/bench.sh</a> · <a href="https://github.com/pullrun/pullrun/blob/main/hack/snapshot-bench.sh" target="_blank" rel="noopener">hack/snapshot-bench.sh</a>. No multi-host distribution or formal benchmark suite is claimed.</p></details>
         <p class="note">No customer logos, no invented scale numbers. If a result is not measured, it is not in this table.</p>
       </div>
     </div>
@@ -897,6 +922,14 @@ hello</div><button class="copy" data-copy="#panel-windows .code" type="button">C
       });
     });
     select(0,false);
+  });
+
+  // Lifecycle steps select the matching terminal scenario.
+  document.querySelectorAll('.progression [data-demo]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var target = document.getElementById(btn.getAttribute('data-demo'));
+      if (target) target.click();
+    });
   });
 
   // Copy buttons: target selector, fallback to closest code/pre.
