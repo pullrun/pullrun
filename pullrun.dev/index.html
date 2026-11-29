@@ -3,17 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pullrun — The AI Agent Sandbox Runtime. 400 ms microVMs from any OCI image.</title>
-    <meta name="description" content="The AI agent sandbox runtime. Give every task its own disposable microVM — booted from any OCI image in ~400 ms, with one content-addressed copy shared across your whole fleet. Native MCP for opencode, Claude Code, and Cursor. Containers, Firecracker VMs, and Apple Silicon VMs from the same image.">
+    <title>Pullrun — The AI Agent Sandbox Runtime. 200–500 ms boots, ~150 ms memory restore.</title>
+    <meta name="description" content="The AI agent sandbox runtime. Give every task its own disposable microVM — 200–500 ms cold, ~150 ms from a memory snapshot, with one content-addressed copy shared across your fleet. Native MCP, Kubernetes CRI, and Python/TypeScript SDKs. Containers, Firecracker VMs, and Apple Silicon VMs from the same image.">
     <meta property="og:title" content="Pullrun — The AI Agent Sandbox Runtime.">
-    <meta property="og:description" content="Give every agent task its own sandbox. ~400 ms microVMs from any OCI image. Native MCP. One image, any execution target — agent, container, VM, Kubernetes.">
+    <meta property="og:description" content="Give every agent task its own sandbox. 200–500 ms microVMs from any OCI image, ~150 ms memory restore. Native MCP + CRI + SDKs. One image, any execution target.">
     <meta property="og:image" content="https://pullrun.dev/og-image.jpg">
     <meta property="og:image:width" content="1280">
     <meta property="og:image:height" content="640">
     <meta property="og:type" content="website">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Pullrun — The AI Agent Sandbox Runtime.">
-    <meta name="twitter:description" content="Give every agent task its own sandbox. ~400 ms microVMs from any OCI image. Native MCP for opencode, Claude Code, and Cursor.">
+    <meta name="twitter:description" content="Give every agent task its own sandbox. 200–500 ms microVMs; ~150 ms memory restore. Native MCP for opencode, Claude Code, and Cursor.">
     <meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
     <script type="application/ld+json">
     {
@@ -23,7 +23,7 @@
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "Linux, macOS, Windows",
         "downloadUrl": "https://github.com/pullrun/pullrun",
-        "description": "The AI agent sandbox runtime. ~400 ms microVMs from any OCI image, one content-addressed copy shared across a fleet, native MCP for opencode / Claude Code / Cursor. Containers, Firecracker VMs, and Apple Silicon VMs from the same image.",
+        "description": "The AI agent sandbox runtime. 200–500 ms microVMs, ~150 ms memory restore, one content-addressed copy shared across a fleet, native MCP for opencode / Claude Code / Cursor, Kubernetes CRI 50/50, Python/TypeScript SDKs.",
         "offers": {
             "@type": "Offer",
             "price": "0",
@@ -706,7 +706,7 @@
         <div class="container">
             <div class="inner">
                 <div class="left">
-                    <h1>Every agent task. <span class="tagline">Its own sandbox. 400 ms.</span></h1>
+                    <h1>Every agent task. <span class="tagline">Its own sandbox. ~150 ms from memory.</span></h1>
                     <p class="sub">Pullrun is the <strong>AI agent sandbox runtime</strong>. The same OCI image boots as a microVM, container, Apple Silicon VM, or a <strong>sandbox group</strong> — with native <strong>MCP</strong> for opencode, Claude Code, and Cursor. <strong>No daemon. No overlayfs in the image store.</strong></p>
                     <div class="tags">
                         <span class="tag">🤖 Agent Sandboxes</span>
@@ -715,7 +715,7 @@
                         <span class="tag">🧬 DAG Store</span>
                         <span class="tag">🌐 P2P Sync</span>
                         <span class="tag">👥 Sandbox Groups</span>
-                        <span class="tag" style="background:rgba(74,222,128,.12);color:var(--green);border-color:rgba(74,222,128,.25)">✨ v0.11.2 — snapshot metrics + VM egress</span>
+                        <span class="tag" style="background:rgba(74,222,128,.12);color:var(--green);border-color:rgba(74,222,128,.25)">✨ v0.11.3 — snapshot page sharing + VM egress</span>
                     </div>
                     <div class="buttons">
                         <a href="#install" class="btn btn-primary" onclick="track('hero_cta_click')">⚡ Install Now</a>
@@ -800,7 +800,7 @@
 
                         <text x="80" y="400" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="22" font-weight="800" opacity=".9">14 MB</text>
                         <text x="80" y="416" text-anchor="middle" fill="var(--text-muted)" font-family="Inter,sans-serif" font-size="10" letter-spacing="1" opacity=".6">BINARY</text>
-                        <text x="200" y="400" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="22" font-weight="800" opacity=".9">400 ms</text>
+                        <text x="200" y="400" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="22" font-weight="800" opacity=".9">~150 ms</text>
                         <text x="200" y="416" text-anchor="middle" fill="var(--text-muted)" font-family="Inter,sans-serif" font-size="10" letter-spacing="1" opacity=".6">SANDBOX BOOT</text>
                         <text x="320" y="400" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="22" font-weight="800" opacity=".9">0</text>
                         <text x="320" y="416" text-anchor="middle" fill="var(--text-muted)" font-family="Inter,sans-serif" font-size="10" letter-spacing="1" opacity=".6">DAEMON TAX</text>
@@ -858,7 +858,7 @@
                 <div class="feature-card featured">
                     <div class="icon">🤖</div>
                     <h3>AI Agent Sandboxes</h3>
-                    <p>MicroVM per task — booted from any OCI image in ~400 ms, kernel-level isolation for untrusted agent code, cross-turn state via <code>commit</code> (filesystem; guest-memory snapshots on the roadmap), and a native MCP server agents drive directly.</p>
+                    <p>MicroVM per task — 200–500 ms cold, kernel-level isolation for untrusted agent code, and state that survives: <code>commit</code> for filesystems plus encrypted memory snapshots (~150 ms restore) with 64 KiB page dedup, GC, and fork. Native MCP server included.</p>
                 </div>
                 <div class="feature-card featured">
                     <div class="icon">👥</div>
@@ -999,7 +999,7 @@
                 <div class="terminal-body" id="terminal-body">
                     <div class="terminal-line"><span class="cm"># Welcome to Pullrun! Type a command or press Enter to replay demo.</span></div>
                     <div class="terminal-line"><span class="prompt">$ </span><span class="fn">pullrun</span> --help</div>
-                    <div class="terminal-line"><span class="output">The AI agent sandbox runtime — 400 ms microVMs from any OCI image.</span></div>
+                    <div class="terminal-line"><span class="output">The AI agent sandbox runtime — 200–500 ms microVMs, ~150 ms memory restore.</span></div>
                     <div class="terminal-line" id="terminal-output"></div>
                     <div class="terminal-input-line" id="terminal-input-line">
                         <span class="prompt">$</span>
@@ -1016,11 +1016,11 @@
             <h2>Built different from the ground up</h2>
             <p>No overlayfs in the image store. No daemon tax. No separate VM images. A platform, not just a runtime.</p>
             <div class="why-grid">
-                <div class="why-card"><div class="big">400 ms</div><div class="label">Task sandbox boot</div><div class="sub">MicroVM cold boot ~500 ms, warm pool ~200 ms</div></div>
+                <div class="why-card"><div class="big">~150 ms</div><div class="label">Memory restore</div><div class="sub">Cold boots 200–500 ms; fork restores 142–483 ms</div></div>
                 <div class="why-card"><div class="big">1</div><div class="label">Image per fleet</div><div class="sub">Base stored once; reflink clones share blocks</div></div>
                 <div class="why-card"><div class="big">🛡️</div><div class="label">MicroVM isolation</div><div class="sub">Kernel-per-task for untrusted agent code</div></div>
                 <div class="why-card"><div class="big">🔌</div><div class="label">MCP native</div><div class="sub">opencode, Claude Code, Cursor drive it</div></div>
-                <div class="why-card"><div class="big">💾</div><div class="label">Filesystem state</div><div class="sub">commit captures the rootfs; memory snapshots on roadmap</div></div>
+                <div class="why-card"><div class="big">💾</div><div class="label">State that survives</div><div class="sub">Filesystem commits + encrypted memory snapshots, page dedup, fork</div></div>
                 <div class="why-card"><div class="big">0</div><div class="label">Daemon tax</div><div class="sub">Rootless, no sudo, no dockerd</div></div>
             </div>
         </div>
@@ -1069,7 +1069,7 @@
             <div class="faq-list">
                 <details class="faq-item">
                     <summary>How does Pullrun work with AI agents?</summary>
-                    <div class="answer">Pullrun exposes a native MCP server (<code>pullrun mcp</code>). Flow: Agent → MCP → Pullrun → Container/VM. Agents pull images, boot per-task microVM sandboxes in ~400 ms, exec, commit filesystem state, and push builds — through 15 tools (run, exec, logs, stats, build, push…) in stdio or SSE mode. Per-task VMs share image blocks through reflink; group sandboxes share one base and the guest page cache, so a fleet costs about the same storage as one image.</div>
+                    <div class="answer">Pullrun exposes a native MCP server (<code>pullrun mcp</code>). Flow: Agent → MCP → Pullrun → Container/VM. Agents pull images, boot per-task microVM sandboxes in 200–500 ms (or restore from memory in ~150 ms), exec, commit filesystem state, and push builds — through 15 tools in stdio, SSE, or Streamable HTTP (stateless) mode. Per-task VMs share image blocks through reflink; group sandboxes share one base and the guest page cache, so a fleet costs about the same storage as one image.</div>
                 </details>
                 <details class="faq-item">
                     <summary>What are sandbox groups?</summary>
@@ -1085,7 +1085,7 @@
                 </details>
                 <details class="faq-item">
                     <summary>Is this production-ready?</summary>
-                    <div class="answer">The container runtime (OCI pull, run, exec, network, secrets) is stable — the core API and data model are well-tested, with 278 tests passing on CI. The Kubernetes CRI shim is in beta. The Firecracker and Apple VM backends are available but evolving; sandbox groups are macOS-only and concurrent. v0.10.2 adds Firecracker memory snapshots, golden-template actors with suspend/resume, fail-closed egress, and snapshot/actor metrics.</div>
+                    <div class="answer">The container runtime (OCI pull, run, exec, network, secrets) is stable — the core API and data model are well-tested, with 278 tests passing on CI. The Kubernetes CRI shim is in beta. The Firecracker and Apple VM backends are available but evolving; sandbox groups are macOS-only and concurrent. v0.11.3 adds encrypted memory snapshots with 64 KiB page dedup (97.6% shared in our two-snapshot test), fork restores, fail-closed VM egress with audit + CA rotation, and Python/TypeScript SDKs. CRI conformance is 50/50; rootless egress, guest identity re-seed, and Linux groups remain open.</div>
                 </details>
                 <details class="faq-item">
                     <summary>Does it require root or a daemon?</summary>
@@ -1154,7 +1154,7 @@
                 <div class="feature-card">
                     <div class="icon">☸</div>
                     <h3>Kubernetes CRI</h3>
-                    <p>CRI shim (beta) with v4 streaming exec/attach — run Pods against Firecracker VM backends via RuntimeClass, with per-pod bridge subnets and NAT.</p>
+                    <p>CRI shim (beta) with v4/v5 streaming exec/attach, port-forward, and TTY — run Pods against Firecracker VM backends via RuntimeClass, with per-pod bridge subnets and NAT.</p>
                 </div>
                 <div class="feature-card">
                     <div class="icon">🏢</div>
@@ -1181,8 +1181,8 @@
                 </div>
                 <div class="feature-card">
                     <div class="icon">☁️</div>
-                    <h3>Hosted Sandbox API</h3>
-                    <p>Planned: managed sandbox endpoints — boot, run agent, snapshot state, resume — billed per active sandbox-second. Your agents get enterprise isolation without you running a single VM.</p>
+                    <h3>On-Prem / Air-Gapped</h3>
+                    <p>Run the runtime on your hardware: offline registries, P2P image sync, CRI, policy gates, and snapshot/actor state. Two commercial lanes only — OEM/embed and enterprise on-prem/air-gapped. The generic hosted sandbox API is deferred.</p>
                 </div>
             </div>
             <h3 style="margin:48px 0 24px;font-size:1.05rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em">How we sell it</h3>
@@ -1215,7 +1215,7 @@
     <section id="install" class="cta">
         <div class="container">
             <h2>Ready to pullrun?</h2>
-            <p>Give your agents a sandbox that boots in 400 ms. macOS, Linux, or Windows.</p>
+            <p>Give your agents a sandbox in 200–500 ms — or ~150 ms from memory. macOS, Linux, or Windows.</p>
             <div class="btn-group">
                 <a href="https://github.com/pullrun/pullrun#-install" class="btn btn-primary" onclick="track('install_cta_click')">⚡ Install Now</a>
                 <a href="https://github.com/pullrun/pullrun" class="btn btn-secondary">View on GitHub →</a>
@@ -1247,7 +1247,7 @@
         window.__pullrun_ab = bucket;
         if(bucket === 'B'){
             var btn = document.querySelector('.hero .btn-primary');
-            if(btn) btn.textContent = '⚡ Boot a sandbox in 400ms';
+            if(btn) btn.textContent = '⚡ Boot a sandbox in 200–500ms';
             var h1 = document.querySelector('.hero h1 .tagline');
             if(h1) h1.textContent = 'One OCI image. Any execution target. Zero daemon.';
         }
@@ -1333,7 +1333,7 @@
 
     // Interactive terminal
     var terminalResponses = {
-        'help': 'The AI agent sandbox runtime — 400 ms microVMs from any OCI image.\n\nAvailable commands: pull, run, build, compose, stop, exec, logs, mcp, network, secret, stats, info, gc, version\nType any command to see it in action.',
+        'help': 'The AI agent sandbox runtime — 200–500 ms microVMs, ~150 ms memory restore.\n\nAvailable commands: pull, run, build, compose, stop, exec, logs, mcp, network, secret, stats, info, gc, version\nType any command to see it in action.',
         'pullrun pull alpine:3.18': 'Pulling alpine:3.18...\n✓ 968 ms — 7 layers, 7.05 MB\nContent-addressed and verified.',
         'pullrun run alpine:3.18 --cmd echo hello': 'Starting alpine:3.18 (container)...\n✓ 401 ms\nhello',
         'pullrun run alpine:3.18 --backend vm': 'Starting alpine:3.18 (Firecracker VM)...\n✓ 512 ms\nBooted with per-VM kernel isolation.',
