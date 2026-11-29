@@ -19,15 +19,15 @@ is not proven; "Future" means not implemented.
 | Immutable image bases | **Met** | one flattened base per digest; CoW clones; no hardlinks; GC |
 | VM memory snapshot | **Met** (Linux) | state + memory + rootfs; restore verified (`tick 2 → 3`) |
 | Snapshot fidelity | **Partial** | `MEMORY` and `ROOTFS` implemented; `VOLUMES` returns unsupported |
-| Snapshot latency | **Met target** | capture 3.8 s; restore 63 / 84 / 119 ms (best/avg/worst, 512 MiB guest) |
+| Snapshot latency | **Met target** | capture 176–394 ms; normal restore 153 ms; fork restore 142–483 ms (512 MiB guest, current page-dedup runtime) |
 | Actor templates / suspend/resume | **Met** (single-node) | golden memory snapshot; resume 99–110 ms; suspend writes a new snapshot |
 | Request parking | **Partial** | per-actor mutex serializes resume/suspend; no HTTP ingress queue |
-| Fail-closed egress | **Met** (rootful containers + bridge VMs) | Container nftables and per-VM bridge forward/input chains. VM test: baseline 0, allowed 0, denied 1. Slirp/rootless reject; no egress audit yet |
-| Credential injection | **Met** (rootful containers) | HTTPS MITM proxy injects headers from the secret store; verified `Authorization: Bearer …` with no sandbox secret |
+| Fail-closed egress | **Met** (opt-in, rootful containers + bridge VMs) | Requires `--egress-deny`; default networking is allow-all. Container nftables and per-VM bridge forward/input chains; denied flows are rate-limited into the kernel log. Rootless enforcement is blocked (`nsenter` EPERM); slirp prefers rejection |
+| Credential injection | **Met** (rootful containers); VM env/CA verified | HTTPS MITM proxy injects headers from the secret store; verified `Authorization: Bearer …` host-side. VM guests receive proxy env + public CA, but guest HTTPS through the proxy is still open. Rootless egress is blocked |
 | No ambient credentials | **Partial** | egress-credential workloads hold no secret; explicit `--secret` mounts still place secrets in the sandbox; snapshots contain guest memory |
 | Snapshot encryption / integrity | **Partial** | AES-256-GCM at rest + SHA-256 per file; key sits in `<store>/snapshots.key` (0600), no KMS/HSM |
 | Workload identity | **Future** | no SPIFFE/JWT issuance |
-| Egress audit events | **Partial** | Firecracker VM denials emit rate-limited kernel log lines (`pullrun-audit <id>`, SRC/DST/DPT); no structured event stream |
+| Egress audit events | **Partial** | Firecracker/rootful denials emit rate-limited kernel log lines (`pullrun-audit <id>`, SRC/DST/DPT); no structured event stream |
 | Snapshot GC / size accounting | **Partial** | manual `snapshot rm`; no automatic retention |
 | Multi-tenancy | **Single-node only** | no cluster scheduler, quotas, or tenant isolation |
 | Metrics | **Met (basic)** | Prometheus endpoint now includes snapshot/actor latency counters |
@@ -56,9 +56,9 @@ Current measured targets:
 | Metric | Target | Current |
 |---|---|---|
 | actor resume p95 | < 500 ms | 99–110 ms (single-node test) |
-| snapshot restore | < 500 ms | 63–119 ms |
-| snapshot capture | no target | 3.8 s for 512 MiB |
-| egress enforcement | default deny | mechanism verified; traffic path pending |
+| snapshot restore | < 500 ms | 153 ms normal; 142–483 ms fork |
+| snapshot capture | no target | 176–394 ms for 512 MiB |
+| egress enforcement | opt-in `--egress-deny` | mechanism verified; rootless blocked |
 
 ## Claims we do **not** make
 

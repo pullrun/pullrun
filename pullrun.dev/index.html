@@ -4,18 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pullrun — One runtime for every agent task</title>
-<meta name="description" content="Pullrun boots any OCI image as a container, Firecracker microVM, or Apple Silicon VM. Same image, same API, ~150 ms memory restore, no daemon.">
+<meta name="description" content="Run untrusted agent workloads in Firecracker or Apple microVMs, trusted workloads in containers. Any OCI image, same API, ~150 ms memory restore, no daemon.">
 <link rel="canonical" href="https://pullrun.dev/">
 <meta property="og:url" content="https://pullrun.dev/">
 <meta property="og:title" content="Pullrun — One runtime for every agent task">
-<meta property="og:description" content="Any OCI image as a container, Firecracker microVM, or Apple Silicon VM. ~150 ms memory restore. Native MCP, Kubernetes CRI, and SDKs.">
+<meta property="og:description" content="VM isolation for untrusted agent workloads; containers for trusted ones. Any OCI image, ~150 ms memory restore, native MCP and CRI.">
 <meta property="og:image" content="https://pullrun.dev/og-image.jpg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Pullrun — One runtime for every agent task">
-<meta name="twitter:description" content="Any OCI image as a container, Firecracker microVM, or Apple Silicon VM. ~150 ms memory restore.">
+<meta name="twitter:description" content="VM isolation for untrusted agent workloads; containers for trusted ones. Any OCI image, ~150 ms memory restore.">
 <meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
 <meta name="theme-color" content="#f4f1ea">
 <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -31,7 +31,7 @@
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Linux, macOS, Windows",
   "downloadUrl": "https://github.com/pullrun/pullrun",
-  "description": "One runtime for every agent task. OCI images as containers, Firecracker microVMs, or Apple Silicon VMs, with ~150 ms memory restore, native MCP, CRI, and SDKs.",
+  "description": "One runtime for every agent task. Firecracker/Apple microVMs for untrusted code, containers for trusted code, ~150 ms memory restore, native MCP, CRI, and SDKs.",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
 }
 </script>
@@ -144,9 +144,10 @@ p{color:var(--muted)}
 
 /* hero */
 .hero{padding:clamp(54px,9vw,110px) 0 clamp(34px,5vw,62px);border-bottom:1px solid var(--line)}
-.hero-grid{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(320px,.72fr);gap:clamp(32px,6vw,86px);align-items:center}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.36fr) minmax(320px,.64fr);gap:clamp(32px,6vw,86px);align-items:center}
 .hero h1{font-size:clamp(2.85rem,5.35vw,5.45rem);line-height:.96;letter-spacing:-.055em;font-weight:640;margin:16px 0 22px}
 .hero h1 em{font-style:normal;color:var(--accent)}
+.hero h1 .h1-sub{display:block;font-size:.68em;line-height:1.06;letter-spacing:-.035em;margin-top:5px}
 .hero .lede{max-width:50ch}
 .hero-facts{list-style:none;display:flex;flex-wrap:wrap;gap:14px 26px;margin-top:30px;padding-top:18px;border-top:1px solid var(--line)}
 .hero-facts li{font-size:.78rem;color:var(--muted);display:flex;gap:8px;align-items:baseline}
@@ -195,13 +196,30 @@ p{color:var(--muted)}
 /* architecture */
 .arch-shell{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);overflow:hidden}
 .flow{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-bottom:1px solid var(--line)}
-.flow-node{padding:18px 14px;border-right:1px solid var(--line);min-height:122px;transition:background .18s}
+.flow-node{display:block;width:100%;text-align:left;font:inherit;color:inherit;background:transparent;padding:18px 14px;border:0;border-right:1px solid var(--line);min-height:122px;cursor:pointer;transition:background .18s}
 .flow-node:last-child{border-right:0}
+.flow-node .fn,.flow-node .ft,.flow-node .fd{display:block}
 .flow-node .fn{font-family:var(--mono);font-size:.68rem;color:var(--faint);margin-bottom:16px}
 .flow-node .ft{font-size:.83rem;font-weight:600;line-height:1.3}
 .flow-node .fd{font-size:.7rem;color:var(--muted);margin-top:4px;line-height:1.35}
+.flow-node:hover{background:var(--surface-2)}
 .flow-node.active{background:var(--accent-soft)}
-.flow-node.active .fn{color:var(--accent)}
+.flow-node.active .fn,.flow-node[aria-pressed="true"] .fn{color:var(--accent)}
+.flow-node[aria-pressed="true"]{box-shadow:inset 0 3px 0 var(--accent)}
+.stage-detail{border-bottom:1px solid var(--line);background:var(--surface)}
+.stage-panel{display:grid;grid-template-columns:1.25fr .75fr;gap:26px;padding:22px 24px}
+.stage-panel[hidden]{display:none}
+.stage-copy{display:grid;grid-template-columns:34px 1fr;column-gap:12px}
+.stage-index{font-family:var(--mono);font-size:.72rem;color:var(--accent);padding-top:4px}
+.stage-copy h3{grid-column:2;margin-bottom:3px}
+.stage-role{grid-column:2;font-size:.88rem;color:var(--ink);max-width:56ch}
+.stage-why{grid-column:2;font-size:.78rem;color:var(--muted);margin-top:8px;max-width:62ch}
+.stage-why b{color:var(--ink);font-weight:600}
+.stage-facts{border-left:1px solid var(--line);padding-left:20px;display:grid;gap:9px;align-content:start}
+.stage-facts b{display:block;font-family:var(--mono);font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:500;margin-bottom:2px}
+.stage-facts span{display:block;font-size:.74rem;color:var(--muted)}
+.stage-facts code{display:inline-block;font-size:.7rem;color:var(--ink);background:var(--surface-2);padding:2px 5px;border-radius:2px}
+.stage-facts a{font-family:var(--mono);font-size:.68rem;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .tabs{display:block}
 .tablist{display:flex;gap:0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
 .tablist button{position:relative;padding:15px 16px;font-family:var(--mono);font-size:.72rem;color:var(--muted);white-space:nowrap;border-right:1px solid var(--line);transition:.18s}
@@ -213,11 +231,12 @@ p{color:var(--muted)}
 .tab-panel[hidden]{display:none}
 .tab-panel h3{margin-bottom:8px}
 .tab-panel p{font-size:.9rem;max-width:70ch}
-.code{background:var(--code);color:var(--code-ink);border-radius:var(--radius-sm);padding:14px 16px;font-family:var(--mono);font-size:.75rem;line-height:1.7;overflow:auto;position:relative}
+.code{background:var(--code);color:var(--code-ink);border-radius:var(--radius-sm);padding:14px 16px;font-family:var(--mono);font-size:.75rem;line-height:1.7;overflow:auto;position:relative;white-space:pre-wrap;overflow-wrap:anywhere}
 .code .prompt{color:#7fb79a}.code .c{color:#8d8b7e}.code .o{color:#e9c39e}
 .code-wrap{position:relative}
 .copy{position:absolute;right:8px;top:8px;font-family:var(--mono);font-size:.62rem;color:#aaa696;border:1px solid #3c3d33;padding:4px 7px;border-radius:2px;background:#1b1c16}
 .copy:hover{color:#fff;border-color:#777}
+.code-wrap .copy{position:static;display:inline-block;margin-top:8px}
 .arch-notes{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line)}
 .arch-notes div{padding:16px;border-right:1px solid var(--line);font-size:.75rem;color:var(--muted)}
 .arch-notes div:last-child{border-right:0}
@@ -235,6 +254,10 @@ p{color:var(--muted)}
 .case .link span{color:var(--accent)}
 
 /* demo */
+.progression{display:flex;flex-wrap:wrap;align-items:center;gap:8px 0;margin:0 0 30px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:12px 0;font-family:var(--mono);font-size:.68rem;color:var(--muted)}
+.progression span{display:inline-flex;align-items:center}
+.progression span:not(:last-child)::after{content:"→";color:var(--faint);margin:0 12px}
+.progression b{color:var(--accent);font-weight:500;margin-right:6px}
 .demo-grid{display:grid;grid-template-columns:minmax(240px,.38fr) 1fr;gap:clamp(24px,4vw,48px);align-items:start}
 .demo-nav{display:grid;border-top:1px solid var(--line)}
 .demo-nav button{text-align:left;display:grid;grid-template-columns:30px 1fr;gap:10px;padding:16px 0;border-bottom:1px solid var(--line);color:var(--muted);transition:.18s}
@@ -273,6 +296,9 @@ tr:hover td{background:var(--surface)}
 .note{font-size:.72rem;color:var(--faint);margin-top:12px;max-width:90ch}
 
 /* trust */
+.audit-note{margin-top:18px;padding:12px 14px;border-left:3px solid var(--accent);background:var(--accent-soft);font-size:.78rem;color:var(--muted);max-width:90ch}
+.audit-note b,.audit-note strong{color:var(--ink)}
+.audit-note a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .trust-grid{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
 .trust-card{padding:22px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface)}
 .trust-card .ico{font-family:var(--mono);font-size:.7rem;color:var(--accent);margin-bottom:14px}
@@ -287,10 +313,14 @@ tr:hover td{background:var(--surface)}
 .lane span{font-size:.74rem;color:var(--muted)}
 
 /* install */
+.install-tabs{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
+.install-tabs .tab-panel{padding:16px}
+.install-tabs .tablist button{flex:1 0 auto}
+.install-tabs .note{margin-top:8px}
 .install-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(30px,6vw,80px);align-items:start}
 .install-grid > *{min-width:0}
 .code-wrap,.code{min-width:0;max-width:100%}
-.install h2{max-width:11ch}
+.install h2{max-width:18ch}
 .install .code{margin-top:18px}
 .steps{list-style:none;counter-reset:s}
 .steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);font-size:.84rem;color:var(--muted)}
@@ -328,8 +358,8 @@ tr:hover td{background:var(--surface)}
   .flow-node{border-bottom:1px solid var(--line)}
   .flow-node:nth-child(2n){border-right:0}
   .flow-node:last-child{border-bottom:0}
-  .arch-notes{grid-template-columns:1fr}
-  .arch-notes div{border-right:0;border-bottom:1px solid var(--line)}
+  .stage-panel{grid-template-columns:1fr}
+  .stage-facts{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:12px}
   .trust-grid{grid-template-columns:1fr 1fr}
   .demo-grid{grid-template-columns:1fr}
   .demo-nav{grid-template-columns:1fr 1fr;border-left:1px solid var(--line);border-top:0}
@@ -350,6 +380,8 @@ tr:hover td{background:var(--surface)}
   .proof-item .v{font-size:1.08rem}
   .cases{grid-template-columns:1fr}
   .case{min-height:auto}
+  .progression{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:.64rem}
+  .progression span:not(:last-child)::after{display:none}
   .demo-nav{grid-template-columns:1fr}
   .demo-nav button{border-right:0}
   .trust-grid{grid-template-columns:1fr 1fr}
@@ -384,7 +416,7 @@ tr:hover td{background:var(--surface)}
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
 </style>
-<noscript><style>[role="tabpanel"][hidden]{display:block!important}.tablist,.demo-nav{display:none!important}</style></noscript>
+<noscript><style>[role="tabpanel"][hidden],[data-stage-panel][hidden]{display:block!important}.tablist,.demo-nav{display:none!important}</style></noscript>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -426,17 +458,17 @@ tr:hover td{background:var(--surface)}
     <div class="wrap hero-grid">
       <div>
         <p class="eyebrow">v0.11.3 · AI agent sandbox runtime</p>
-        <h1>One runtime.<br><em>Every agent task.</em><br>Isolated by default.</h1>
-        <p class="lede">Pullrun boots <strong>any OCI image</strong> as a container, Firecracker microVM, or Apple Silicon VM. Same image, same API, <strong>no daemon</strong> — and ~150 ms when you restore from memory.</p>
+        <h1>One runtime.<br><em>Every agent task.</em><br><span class="h1-sub">VMs for untrusted code.</span></h1>
+        <p class="lede">Pullrun boots <strong>any OCI image</strong> as a Firecracker or Apple Silicon microVM for untrusted agent workloads, or as a container for trusted workloads. Same image, same API, <strong>no daemon</strong> — and ~150 ms on a normal memory restore.</p>
         <div class="actions">
           <a class="btn btn-primary" href="#install">Install Pullrun <span class="arrow">↘</span></a>
           <a class="btn btn-secondary" href="#architecture">Explore architecture <span class="arrow">↘</span></a>
         </div>
         <ul class="hero-facts">
-          <li><strong>~150 ms</strong> memory restore</li>
-          <li><strong>200–500 ms</strong> cold boot</li>
+          <li><strong>~150 ms</strong> normal restore</li>
+          <li><strong>200–500 ms</strong> VM cold boot</li>
           <li><strong>97.6%</strong> page sharing</li>
-          <li><strong>50/50</strong> CRI conformance</li>
+          <li><strong>50/50</strong> CRI v1 checks</li>
         </ul>
         <p class="hero-note">Measured on our Linux KVM and Apple Silicon hosts. <a href="#benchmarks" style="color:var(--accent);text-decoration:underline;text-underline-offset:3px">Methodology</a>.</p>
       </div>
@@ -456,10 +488,10 @@ tr:hover td{background:var(--surface)}
 
   <section class="proof" aria-label="Verified performance">
     <div class="wrap proof-grid">
-      <div class="proof-item"><div class="v">200–500 ms</div><div class="l">Cold sandbox boot</div><div class="s">Firecracker / container</div></div>
-      <div class="proof-item"><div class="v">~150 ms</div><div class="l">Memory restore</div><div class="s">snapshot resume</div></div>
+      <div class="proof-item"><div class="v">200–500 ms</div><div class="l">VM cold boot</div><div class="s">Firecracker on KVM</div></div>
+      <div class="proof-item"><div class="v">~150 ms</div><div class="l">Normal memory restore</div><div class="s">single restore; fork 142–483 ms</div></div>
       <div class="proof-item"><div class="v">97.6%</div><div class="l">Page sharing</div><div class="s">second 512 MiB snapshot</div></div>
-      <div class="proof-item"><div class="v">50/50</div><div class="l">CRI conformance</div><div class="s">Kubernetes 1.37</div></div>
+      <div class="proof-item"><div class="v">50/50</div><div class="l">CRI v1 checks · beta</div><div class="s">in-project subset, not a certification</div></div>
     </div>
   </section>
 
@@ -493,12 +525,44 @@ tr:hover td{background:var(--surface)}
         <p class="lede">Pullrun is a single runtime with four moving parts: image store, executor router, isolation layer, and policy/egress. Follow the path that matters to you.</p>
       </div>
       <div class="arch-shell" data-tabs data-flow-group>
-        <div class="flow" aria-hidden="true">
-          <div class="flow-node" data-node="boot distribution"><div class="fn">01 / SOURCE</div><div class="ft">OCI image</div><div class="fd">manifest + layers</div></div>
-          <div class="flow-node" data-node="boot snapshot distribution"><div class="fn">02 / STORE</div><div class="ft">DAG content store</div><div class="fd">content hash, reflink</div></div>
-          <div class="flow-node" data-node="boot snapshot"><div class="fn">03 / EXECUTE</div><div class="ft">Executor router</div><div class="fd">runc · Firecracker · Apple</div></div>
-          <div class="flow-node" data-node="egress"><div class="fn">04 / CONTROL</div><div class="ft">Policy + egress</div><div class="fd">nftables · credentials</div></div>
-          <div class="flow-node" data-node="egress"><div class="fn">05 / ATTACH</div><div class="ft">API · MCP · CRI</div><div class="fd">one control plane</div></div>
+        <div class="flow" aria-label="Architecture stages">
+          <button class="flow-node" type="button" data-stage="source" data-node="boot distribution" aria-pressed="true">
+            <span class="fn">01 / SOURCE</span><span class="ft">OCI image</span><span class="fd">manifest + layers</span>
+          </button>
+          <button class="flow-node" type="button" data-stage="store" data-node="boot snapshot distribution" aria-pressed="false">
+            <span class="fn">02 / STORE</span><span class="ft">DAG content store</span><span class="fd">content hash, reflink</span>
+          </button>
+          <button class="flow-node" type="button" data-stage="execute" data-node="boot snapshot" aria-pressed="false">
+            <span class="fn">03 / EXECUTE</span><span class="ft">Executor router</span><span class="fd">runc · Firecracker · Apple</span>
+          </button>
+          <button class="flow-node" type="button" data-stage="policy" data-node="egress" aria-pressed="false">
+            <span class="fn">04 / CONTROL</span><span class="ft">Policy + egress</span><span class="fd">nftables · credentials</span>
+          </button>
+          <button class="flow-node" type="button" data-stage="api" data-node="egress" aria-pressed="false">
+            <span class="fn">05 / ATTACH</span><span class="ft">API · MCP · CRI</span><span class="fd">one control plane</span>
+          </button>
+        </div>
+        <div class="stage-detail" id="stage-detail" aria-live="polite">
+          <div class="stage-panel" data-stage-panel="source">
+            <div class="stage-copy"><span class="stage-index">01</span><h3>OCI image</h3><p class="stage-role">Resolve any OCI image into a verified manifest and layer set.</p><p class="stage-why"><b>Why:</b> the image is the contract. There is no separate VM image build step or per-backend image format.</p></div>
+            <div class="stage-facts"><div><b>Components</b><span>pullrun-oci · registry clients · manifest conversion</span></div><div><b>Try it</b><code>pullrun pull alpine:3.18</code></div><div><a href="https://github.com/pullrun/pullrun/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Architecture docs ↗</a></div></div>
+          </div>
+          <div class="stage-panel" data-stage-panel="store" hidden>
+            <div class="stage-copy"><span class="stage-index">02</span><h3>DAG content store</h3><p class="stage-role">Store layers once by content hash; clone rootfs with reflink; GC unreachable blobs.</p><p class="stage-why"><b>Why:</b> the Nth sandbox costs roughly one image, not N copies. No overlayfs in the image store.</p></div>
+            <div class="stage-facts"><div><b>Components</b><span>pullrun-store · BaseStore · pullrun-gc</span></div><div><b>Try it</b><code>pullrun info</code></div><div><a href="https://github.com/pullrun/pullrun/blob/main/docs/ARCHITECTURE.md" target="_blank" rel="noopener">Store docs ↗</a></div></div>
+          </div>
+          <div class="stage-panel" data-stage-panel="execute" hidden>
+            <div class="stage-copy"><span class="stage-index">03</span><h3>Executor router</h3><p class="stage-role">Route the same image to runc, Firecracker, or Apple Virtualization.</p><p class="stage-why"><b>Why:</b> isolation level is a per-workload choice. VMs for untrusted code; containers for trusted code.</p></div>
+            <div class="stage-facts"><div><b>Components</b><span>pullrun-exec · pullrun-vm · ExecutorRouter · snapshots</span></div><div><b>Try it</b><code>pullrun run alpine:3.18 --backend vm</code></div><div><a href="https://github.com/pullrun/pullrun/blob/main/docs/PULLRUN_GUIDE.md" target="_blank" rel="noopener">Runtime docs ↗</a></div></div>
+          </div>
+          <div class="stage-panel" data-stage-panel="policy" hidden>
+            <div class="stage-copy"><span class="stage-index">04</span><h3>Policy + egress</h3><p class="stage-role">Apply opt-in egress policy, host-side credentials, secrets, and image policy.</p><p class="stage-why"><b>Why:</b> egress deny is explicit; without <code>--egress-deny</code> networking stays allow-all. Explicit secret mounts still enter the workload.</p></div>
+            <div class="stage-facts"><div><b>Components</b><span>nftables · credential proxy · policy engine · secrets</span></div><div><b>Try it</b><code>pullrun run … --egress-deny</code></div><div><a href="https://github.com/pullrun/pullrun/blob/main/docs/EGRESS.md" target="_blank" rel="noopener">Egress docs ↗</a></div></div>
+          </div>
+          <div class="stage-panel" data-stage-panel="api" hidden>
+            <div class="stage-copy"><span class="stage-index">05</span><h3>API · MCP · CRI</h3><p class="stage-role">Expose one workload model to CLI, gRPC, MCP, CRI, and SDKs.</p><p class="stage-why"><b>Why:</b> agents, scripts, and orchestrators drive the same runtime and the same image.</p></div>
+            <div class="stage-facts"><div><b>Components</b><span>gRPC service · MCP server · CRI shim · Python/TS SDKs</span></div><div><b>Try it</b><code>pullrun mcp</code></div><div><a href="https://github.com/pullrun/pullrun/blob/main/docs/CRI.md" target="_blank" rel="noopener">CRI docs ↗</a></div></div>
+          </div>
         </div>
         <div class="tabs">
           <div class="tablist" role="tablist" aria-label="Execution paths">
@@ -517,17 +581,19 @@ hi</div><button class="copy" data-copy="#panel-boot .code" type="button">Copy</b
           </div>
           <div class="tab-panel" role="tabpanel" id="panel-snapshot" aria-labelledby="tab-snapshot" hidden>
             <h3>Suspend the process, not the task</h3>
-            <p>Memory, device state, and rootfs are captured as AES-256-GCM artifacts. Guest memory is cut into 64 KiB content-addressed pages, so unchanged pages are stored once.</p>
-            <div class="chips"><span class="chip">8192 logical pages</span><span class="chip">441 stored</span><span class="chip">27.6 MiB</span><span class="chip">142–483 ms fork</span></div>
+            <p>Memory, device state, and rootfs are captured as AES-256-GCM artifacts. Guest memory is cut into 64 KiB content-addressed pages, so unchanged pages are stored once. The first snapshot stored <strong>441 unique pages</strong> (27.6 MiB); a second identical VM wrote <strong>194 new pages</strong>, so 97.6% were reused.</p>
+            <div class="chips"><span class="chip">8192 logical pages</span><span class="chip">441 unique stored</span><span class="chip">194 new in snapshot 2</span><span class="chip">27.6 MiB</span><span class="chip">fork 142–483 ms</span></div>
             <div class="code-wrap" style="margin-top:16px"><div class="code"><span class="prompt">$</span> pullrun snapshot create analyst
-<span class="o">✓</span> snap-18eacd — 8192 pages, 194 new
+<span class="o">✓</span> snap-18eacd — 441 unique pages (27.6 MiB)
+<span class="prompt">$</span> pullrun snapshot restore snap-18eacd
+<span class="o">✓</span> normal restore: 153 ms
 <span class="prompt">$</span> pullrun snapshot restore --fork snap-18eacd
-<span class="o">✓</span> restored in 153 ms · isolated tap</div><button class="copy" data-copy="#panel-snapshot .code" type="button">Copy</button></div>
+<span class="o">✓</span> fork ready: 153 ms · isolated tap</div><button class="copy" data-copy="#panel-snapshot .code" type="button">Copy</button></div>
           </div>
           <div class="tab-panel" role="tabpanel" id="panel-egress" aria-labelledby="tab-egress" hidden>
-            <h3>Default deny, then prove the caller</h3>
-            <p>VM and rootful container egress is installed as an nftables policy: allow DNS and explicit rules, drop the rest, and record denied flows. The credential proxy adds headers host-side, so secrets never enter the guest.</p>
-            <p class="note">Guest HTTPS through the proxy and rootless enforcement are still open issues; we document them rather than hide them.</p>
+            <h3>Explicit egress control. Credentials stay host-side.</h3>
+            <p>Egress deny is <strong>opt-in</strong> with <code>--egress-deny</code>. When enabled, nftables allows DNS and explicit rules, drops the rest, and logs denied flows for bridge VMs and rootful containers. The credential proxy adds headers host-side; explicit <code>--secret</code> mounts and snapshots can still carry secrets into the workload.</p>
+            <p class="note">Guest HTTPS through the proxy and rootless egress enforcement are still open issues; we document them rather than hide them.</p>
             <div class="code-wrap" style="margin-top:16px"><div class="code"><span class="prompt">$</span> pullrun run alpine:3.18 --backend vm --egress-deny \
     --allow-outbound tcp:api.example.com:443
 <span class="o">✓</span> egress policy installed in guest netns</div><button class="copy" data-copy="#panel-egress .code" type="button">Copy</button></div>
@@ -542,11 +608,6 @@ hi</div><button class="copy" data-copy="#panel-boot .code" type="button">Copy</b
 <span class="o">✓</span> serving 7 blocks to 3 peers</div><button class="copy" data-copy="#panel-distribution .code" type="button">Copy</button></div>
           </div>
         </div>
-        <div class="arch-notes">
-          <div><b>01 / STORAGE</b>No overlayfs in the image store. Content-addressed layers, reflink clones, mark-and-sweep GC.</div>
-          <div><b>02 / ISOLATION</b>Kernel-per-task microVMs, namespaced containers, or concurrent sandbox groups (macOS). The same OCI image is the contract.</div>
-          <div><b>03 / CONTROL</b>CLI, gRPC, MCP, CRI, and Python/TypeScript SDKs share one workload model. AES-256-GCM secrets and policy stay host-side.</div>
-        </div>
       </div>
     </div>
   </section>
@@ -560,7 +621,7 @@ hi</div><button class="copy" data-copy="#panel-boot .code" type="button">Copy</b
       <div class="cases">
         <article class="case"><div class="top"><span class="n">01 / AGENTS</span><span class="mono" style="font-size:.66rem;color:var(--faint)">MCP</span></div><h3>Autonomous agent tasks</h3><p>Give every task a disposable microVM, a tool surface, and a state snapshot. Agents drive Pullrun through MCP or the SDKs.</p><a class="link" href="#demo">See the agent flow <span>↘</span></a></article>
         <article class="case"><div class="top"><span class="n">02 / CONTAINERS</span><span class="mono" style="font-size:.66rem;color:var(--faint)">OCI</span></div><h3>Container workloads</h3><p>Run OCI images with runc, Compose, or the CLI. Keep the developer workflow; remove the daemon and the overlayfs image store.</p><a class="link" href="https://github.com/pullrun/pullrun#-install" target="_blank" rel="noopener">Container quickstart <span>↗</span></a></article>
-        <article class="case"><div class="top"><span class="n">03 / KUBERNETES</span><span class="mono" style="font-size:.66rem;color:var(--faint)">CRI</span></div><h3>Kubernetes CRI</h3><p>Run Pods against Firecracker VMs through RuntimeClass, with exec, attach, port-forward, and v1 conformance 50/50.</p><a class="link" href="https://github.com/pullrun/pullrun/tree/main/cri" target="_blank" rel="noopener">CRI documentation <span>↗</span></a></article>
+        <article class="case"><div class="top"><span class="n">03 / KUBERNETES</span><span class="mono" style="font-size:.66rem;color:var(--faint)">CRI</span></div><h3>Kubernetes CRI (beta)</h3><p>Run Pods against Firecracker VMs through RuntimeClass, with exec, attach, port-forward, and 50/50 in-project CRI v1 checks.</p><a class="link" href="https://github.com/pullrun/pullrun/tree/main/cri" target="_blank" rel="noopener">CRI documentation <span>↗</span></a></article>
         <article class="case"><div class="top"><span class="n">04 / OEM</span><span class="mono" style="font-size:.66rem;color:var(--faint)">ON-PREM</span></div><h3>OEM &amp; air-gapped fleets</h3><p>Embed the runtime in your product or run it on your hardware: offline registries, P2P sync, policy gates, and snapshot state.</p><a class="link" href="#enterprise">Commercial lanes <span>↘</span></a></article>
       </div>
     </div>
@@ -572,10 +633,11 @@ hi</div><button class="copy" data-copy="#panel-boot .code" type="button">Copy</b
         <div><p class="kicker"><span class="num">03</span> Terminal</p><h2>See the actual commands.</h2></div>
         <p class="lede">No autoplay and no fake typing. Pick a scenario, read the expected output, copy what you need.</p>
       </div>
+      <div class="progression" aria-label="Sandbox lifecycle"><span><b>01</b> Create sandbox</span><span><b>02</b> Execute workload</span><span><b>03</b> Snapshot state</span><span><b>04</b> Restore or fork</span></div>
       <div class="demo-grid" data-tabs>
         <div class="demo-nav" role="tablist" aria-label="Terminal scenarios">
           <button role="tab" id="demo-agent" aria-controls="panel-agent" aria-selected="true" data-flow="boot"><span class="dn">01</span><span><span class="dt">Agent sandbox</span><span class="dd">MCP + microVM</span></span></button>
-          <button role="tab" id="demo-snapshot" aria-controls="panel-snapshot-demo" aria-selected="false" tabindex="-1"><span class="dn">02</span><span><span class="dt">Snapshot &amp; fork</span><span class="dd">resume in ~150 ms</span></span></button>
+          <button role="tab" id="demo-snapshot" aria-controls="panel-snapshot-demo" aria-selected="false" tabindex="-1"><span class="dn">02</span><span><span class="dt">Snapshot &amp; fork</span><span class="dd">normal restore ~150 ms</span></span></button>
           <button role="tab" id="demo-compose" aria-controls="panel-compose" aria-selected="false" tabindex="-1"><span class="dn">03</span><span><span class="dt">Compose</span><span class="dd">multi-service app</span></span></button>
           <button role="tab" id="demo-cri" aria-controls="panel-cri" aria-selected="false" tabindex="-1"><span class="dn">04</span><span><span class="dt">Kubernetes</span><span class="dd">RuntimeClass</span></span></button>
         </div>
@@ -595,12 +657,15 @@ hi</div><button class="copy" data-copy="#panel-boot .code" type="button">Copy</b
             <h3>Snapshot &amp; fork</h3>
             <p>Capture a running guest, then restore it into an isolated network namespace. Page dedup keeps the store small.</p>
             <div class="terminal"><div class="terminal-bar"><i></i><i></i><i></i><span>snapshot / zsh</span></div><pre><span class="term-cmd">$</span> pullrun snapshot create analyst
-<span class="term-ok">✓</span> snap-18eacd · 8192 pages, 441 stored (27.6 MiB)
+<span class="term-ok">✓</span> snap-18eacd · 8192 logical · 441 unique (27.6 MiB)
+<span class="term-ok">✓</span> second snapshot · 194 new pages (97.6% reused)
 <span class="term-ok">✓</span> AES-256-GCM · 195 ms
 <span class="term-cmd">$</span> pullrun snapshot restore --fork snap-18eacd
-<span class="term-ok">✓</span> fork wl-2c91 ready in 153 ms
+<span class="term-ok">✓</span> normal restore: 153 ms
+<span class="term-cmd">$</span> pullrun snapshot restore --fork snap-18eacd
+<span class="term-ok">✓</span> fork ready: 153 ms · isolated tap
 <span class="term-dim">→ new tap/bridge; guest identity re-seed is still open</span></pre></div>
-            <div class="meta-line"><span>Measured on Firecracker 1.18, Linux KVM</span><button class="btn btn-ghost" type="button" data-copy="#panel-snapshot-demo pre">Copy</button></div>
+            <div class="meta-line"><span>Normal 153 ms; 9-fork range 142–483 ms</span><button class="btn btn-ghost" type="button" data-copy="#panel-snapshot-demo pre">Copy</button></div>
           </div>
           <div class="demo-panel" role="tabpanel" id="panel-compose" aria-labelledby="demo-compose" hidden>
             <h3>Compose</h3>
@@ -623,7 +688,7 @@ pullrun-vm       pullrun-vm
 <span class="term-cmd">$</span> kubectl run demo --image=alpine:3.18 \
     --overrides='{"spec":{"runtimeClassName":"pullrun-vm"}}'
 <span class="term-ok">✓</span> pod/demo created
-<span class="term-ok">✓</span> CRI v1 conformance: 50/50</pre></div>
+<span class="term-ok">✓</span> CRI v1 checks: 50/50 (beta; in-project subset)</pre></div>
             <div class="meta-line"><span>CRI beta · Kubernetes 1.37</span><button class="btn btn-ghost" type="button" data-copy="#panel-cri pre">Copy</button></div>
           </div>
         </div>
@@ -645,15 +710,17 @@ pullrun-vm       pullrun-vm
             <tbody>
               <tr><td>First pull, alpine:3.18</td><td class="num">968 ms</td><td class="num">~2 s</td><td class="mut">cold cache</td></tr>
               <tr><td>Container run</td><td class="num">~400 ms</td><td class="num">~800 ms</td><td class="mut">same OCI image</td></tr>
-              <tr><td>Firecracker cold boot</td><td class="num">200–500 ms</td><td class="num">N/A</td><td class="mut">per-task VM</td></tr>
-              <tr><td>Memory restore</td><td class="num">~150 ms</td><td class="num">N/A</td><td class="mut">snapshot resume</td></tr>
+              <tr><td>Apple Silicon VM boot</td><td class="num">~160 ms</td><td class="num">N/A</td><td class="mut">M3, Virtualization.framework</td></tr>
+              <tr><td>Firecracker cold boot</td><td class="num">200–500 ms</td><td class="num">N/A</td><td class="mut">per-task VM, KVM</td></tr>
+              <tr><td>Firecracker warm pool</td><td class="num">~200 ms</td><td class="num">N/A</td><td class="mut">pool size 4</td></tr>
+              <tr><td>Normal memory restore</td><td class="num">~150 ms</td><td class="num">N/A</td><td class="mut">single restore</td></tr>
               <tr><td>Fork restore</td><td class="num">142–483 ms</td><td class="num">N/A</td><td class="mut">9 concurrent forks</td></tr>
-              <tr><td>Page sharing, snapshot 2</td><td class="num">97.6%</td><td class="num">N/A</td><td class="mut">8192 → 194 new</td></tr>
-              <tr><td>Binary size</td><td class="num">12 MB</td><td class="num">~600 MB</td><td class="mut">single static binary</td></tr>
+              <tr><td>Page sharing, snapshot 2</td><td class="num">97.6%</td><td class="num">N/A</td><td class="mut">8192 logical → 194 new</td></tr>
+              <tr><td>Binary size</td><td class="num">~20 MB</td><td class="num">~75 MB</td><td class="mut">stripped CLI + runtime</td></tr>
             </tbody>
           </table>
         </div>
-        <details class="method"><summary>Method and hardware</summary><p>Pullrun measurements: Linux KVM host, Firecracker 1.18.0, 512 MiB guest, release runtime; Apple Silicon measurements on an M3 macOS 14 host, cold cache, alpine:3.18, Docker Desktop 4.27. Memory restore is snapshot resume, not process start. Fork restores use the same snapshot with isolated tap/bridge devices; guest identity re-seeding is not implemented. Container and first-pull figures are single-host measurements, not a controlled benchmark suite. Your hardware and cache state will differ.</p></details>
+        <details class="method"><summary>Method and hardware</summary><p><b>Hardware:</b> first pull, container run, Apple VM boot and binary size on Apple M3, macOS 14, cold cache, alpine:3.18, Docker Desktop 4.27. Firecracker and snapshot figures on a Linux KVM x86_64 host, Firecracker 1.18.0, 512 MiB guest, release runtime. <b>Repetition:</b> pull/run figures use hyperfine with at least 10 iterations and report the mean; snapshot figures are single-host runs, so the ranges are real spread, not percentiles. <b>Normal restore</b> is one snapshot resume (153 ms measured); <b>fork restore</b> is 9 concurrent forks (142–483 ms).</p><p><b>Snapshot arithmetic:</b> a 512 MiB guest has 8192 logical 64 KiB pages. The first snapshot stored 441 unique pages (27.6 MiB). A second, identical VM wrote 194 new pages; 97.6% = (8192 − 194) / 8192. The 441 and 194 numbers are different measurements — total unique pages vs newly written pages.</p><p><b>Reproduce:</b> <a href="https://github.com/pullrun/pullrun/blob/main/hack/bench.sh" target="_blank" rel="noopener">hack/bench.sh</a> · <a href="https://github.com/pullrun/pullrun/blob/main/hack/snapshot-bench.sh" target="_blank" rel="noopener">hack/snapshot-bench.sh</a>. No multi-host distribution or formal benchmark suite is claimed.</p></details>
         <p class="note">No customer logos, no invented scale numbers. If a result is not measured, it is not in this table.</p>
       </div>
     </div>
@@ -667,10 +734,11 @@ pullrun-vm       pullrun-vm
       </div>
       <div class="trust-grid">
         <div class="trust-card"><div class="ico">01 / LICENSE</div><h3>Apache-2.0</h3><p>Read, fork, and ship. The runtime and CLI are in <a href="https://github.com/pullrun/pullrun" target="_blank" rel="noopener">one repository</a>.</p></div>
-        <div class="trust-card"><div class="ico">02 / KUBERNETES</div><h3>CRI 50/50</h3><p>Images, streaming, TTY, port-forward, and v1 conformance are gated in CI. <a href="https://github.com/pullrun/pullrun/tree/main/cri" target="_blank" rel="noopener">Read the CRI scope</a>.</p></div>
+        <div class="trust-card"><div class="ico">02 / KUBERNETES</div><h3>CRI v1 checks 50/50</h3><p>Beta. In-project conformance subset, not a Kubernetes certification. <a href="https://github.com/pullrun/pullrun/blob/main/hack/cri-conformance.sh" target="_blank" rel="noopener">Exact test coverage</a>.</p></div>
         <div class="trust-card"><div class="ico">03 / SECURITY</div><h3>Documented boundaries</h3><p>What is enforced, what is not: <a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md" target="_blank" rel="noopener">security status</a> and <a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md" target="_blank" rel="noopener">audit scope</a>.</p></div>
         <div class="trust-card"><div class="ico">04 / RELEASES</div><h3>Versioned, installable</h3><p>Install script, Homebrew tap, macOS/Linux/Windows builds, and a public <a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">changelog</a>.</p></div>
       </div>
+      <p class="audit-note"><b>Security status:</b> documented. Third-party <a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md" target="_blank" rel="noopener">audit scope is proposed</a> — <strong>not yet independently audited</strong>.</p>
       <div class="enterprise">
         <div><h3 style="font-size:1.15rem;margin-bottom:8px">Two commercial lanes</h3><p>We are not building a generic hosted sandbox API. We work with OEMs embedding the runtime and with teams running it on-prem or air-gapped. If that is you, tell us what you are building.</p></div>
         <div class="lanes">
@@ -692,13 +760,39 @@ pullrun-vm       pullrun-vm
         <div class="install-links"><a href="https://github.com/pullrun/pullrun/releases" target="_blank" rel="noopener">Releases</a><a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs" target="_blank" rel="noopener">Documentation</a></div>
       </div>
       <div>
-        <div class="code-wrap"><div class="code"><span class="prompt">$</span> curl -fsSL https://github.com/pullrun/pullrun/raw/main/install.sh | bash
+        <div class="install-tabs" data-tabs>
+          <div class="tablist" role="tablist" aria-label="Install by platform">
+            <button role="tab" id="os-linux" aria-controls="panel-linux" aria-selected="true">Linux</button>
+            <button role="tab" id="os-macos" aria-controls="panel-macos" aria-selected="false" tabindex="-1">macOS</button>
+            <button role="tab" id="os-windows" aria-controls="panel-windows" aria-selected="false" tabindex="-1">Windows / WSL2</button>
+          </div>
+          <div class="tab-panel" role="tabpanel" id="panel-linux" aria-labelledby="os-linux">
+            <div class="code-wrap"><div class="code"><span class="prompt">$</span> curl -fsSL \
+  https://github.com/pullrun/pullrun/raw/main/install.sh | bash
 <span class="prompt">$</span> pullrun run alpine:3.18 --cmd hello
-hello</div><button class="copy" data-copy="#install .code" type="button">Copy</button></div>
+hello</div><button class="copy" data-copy="#panel-linux .code" type="button">Copy</button></div>
+            <p class="note">Containers need <code>runc</code>; Firecracker VMs need <code>/dev/kvm</code>.</p>
+          </div>
+          <div class="tab-panel" role="tabpanel" id="panel-macos" aria-labelledby="os-macos" hidden>
+            <div class="code-wrap"><div class="code"><span class="prompt">$</span> brew tap pullrun/tap && brew install pullrun
+<span class="prompt">$</span> pullrun run alpine:3.18 --cmd hello
+hello</div><button class="copy" data-copy="#panel-macos .code" type="button">Copy</button></div>
+            <p class="note">Apple Silicon uses Virtualization.framework; no Docker Desktop required.</p>
+          </div>
+          <div class="tab-panel" role="tabpanel" id="panel-windows" aria-labelledby="os-windows" hidden>
+            <div class="code-wrap"><div class="code"><span class="prompt">#</span> inside WSL2
+<span class="prompt">$</span> curl -fsSL \
+  https://github.com/pullrun/pullrun/raw/main/install.sh | bash
+<span class="prompt">$</span> pullrun run alpine:3.18 --cmd hello
+hello</div><button class="copy" data-copy="#panel-windows .code" type="button">Copy</button></div>
+            <p class="note">Windows CLI with WSL2 auto-provisioning. VMs need WSL2 with KVM; <a href="https://github.com/pullrun/pullrun/blob/main/docs/WINDOWS.md" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">Windows guide ↗</a>.</p>
+          </div>
+        </div>
         <ol class="steps">
-          <li><span><b>Install the binary</b> into ~/.local/bin (or /usr/local/bin with sudo).</span></li>
-          <li><span><b>Run the smoke test</b> above; expected output is <code>hello</code>.</span></li>
-          <li><span><b>Pick a backend</b>: container, Firecracker VM, Apple VM, or CRI. The image does not change.</span></li>
+          <li><span><b>Install for your platform</b> into ~/.local/bin (or /usr/local/bin with sudo).</span></li>
+          <li><span><b>Run the smoke test</b>; expected output is <code>hello</code>.</span></li>
+          <li><span><b>Pick a backend</b>: container for trusted code, Firecracker or Apple VM for untrusted code.</span></li>
+          <li><span><b>Connect an agent</b>: run <code>pullrun mcp</code> and point your MCP client at it.</span></li>
         </ol>
       </div>
     </div>
@@ -711,7 +805,7 @@ hello</div><button class="copy" data-copy="#install .code" type="button">Copy</b
       <div class="footer-brand">
         <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
         <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
-        <p>One runtime for every agent task. OCI-native, isolated by default, open source.</p>
+        <p>One runtime for every agent task. OCI-native, VM isolation for untrusted code, open source.</p>
       </div>
       <div class="footer-cols">
         <div><b>Product</b><a href="#architecture">Architecture</a><a href="#use-cases">Use cases</a><a href="#benchmarks">Benchmarks</a><a href="#install">Install</a></div>
@@ -760,6 +854,17 @@ hello</div><button class="copy" data-copy="#install .code" type="button">Copy</b
     document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeMenu(); });
   }
 
+  // Interactive architecture stages.
+  var stageButtons = Array.prototype.slice.call(document.querySelectorAll('.flow-node[data-stage]'));
+  var stagePanels = Array.prototype.slice.call(document.querySelectorAll('[data-stage-panel]'));
+  function selectStage(id){
+    stageButtons.forEach(function(b){ b.setAttribute('aria-pressed', String(b.getAttribute('data-stage') === id)); });
+    stagePanels.forEach(function(p){ p.hidden = p.getAttribute('data-stage-panel') !== id; });
+  }
+  stageButtons.forEach(function(b){
+    b.addEventListener('click', function(){ selectStage(b.getAttribute('data-stage')); });
+  });
+
   // Accessible tabs, scoped per [data-tabs].
   document.querySelectorAll('[data-tabs]').forEach(function(group){
     var tabs = Array.prototype.slice.call(group.querySelectorAll('[role="tab"]'));
@@ -777,6 +882,8 @@ hello</div><button class="copy" data-copy="#install .code" type="button">Copy</b
         group.querySelectorAll('.flow-node').forEach(function(n){
           n.classList.toggle('active', (n.getAttribute('data-node')||'').split(/\s+/).includes(flow));
         });
+        var flowStage = {boot:'source', snapshot:'store', egress:'policy', distribution:'store'}[flow];
+        if (flowStage) selectStage(flowStage);
       }
       if (group.hasAttribute('data-flow-group')) {
         // no-op marker for future analytics
