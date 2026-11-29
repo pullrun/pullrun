@@ -1,1690 +1,839 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pullrun — The AI Agent Sandbox Runtime. 200–500 ms boots, ~150 ms memory restore.</title>
-    <meta name="description" content="The AI agent sandbox runtime. Give every task its own disposable microVM — 200–500 ms cold, ~150 ms from a memory snapshot, with one content-addressed copy shared across your fleet. Native MCP, Kubernetes CRI, and Python/TypeScript SDKs. Containers, Firecracker VMs, and Apple Silicon VMs from the same image.">
-    <meta property="og:title" content="Pullrun — The AI Agent Sandbox Runtime.">
-    <meta property="og:description" content="Give every agent task its own sandbox. 200–500 ms microVMs from any OCI image, ~150 ms memory restore. Native MCP + CRI + SDKs. One image, any execution target.">
-    <meta property="og:image" content="https://pullrun.dev/og-image.jpg">
-    <meta property="og:image:width" content="1280">
-    <meta property="og:image:height" content="640">
-    <meta property="og:type" content="website">
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Pullrun — The AI Agent Sandbox Runtime.">
-    <meta name="twitter:description" content="Give every agent task its own sandbox. 200–500 ms microVMs; ~150 ms memory restore. Native MCP for opencode, Claude Code, and Cursor.">
-    <meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
-    <script type="application/ld+json">
-    {
-        "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "Pullrun",
-        "applicationCategory": "DeveloperApplication",
-        "operatingSystem": "Linux, macOS, Windows",
-        "downloadUrl": "https://github.com/pullrun/pullrun",
-        "description": "The AI agent sandbox runtime. 200–500 ms microVMs, ~150 ms memory restore, one content-addressed copy shared across a fleet, native MCP for opencode / Claude Code / Cursor, Kubernetes CRI 50/50, Python/TypeScript SDKs.",
-        "offers": {
-            "@type": "Offer",
-            "price": "0",
-            "priceCurrency": "USD"
-        }
-    }
-    </script>
-    <!-- Google tag (gtag.js) — loaded after onload to reduce unused JS -->
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      window.addEventListener('load', function(){
-        var s = document.createElement('script');
-        s.async = true;
-        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-15NZ4TXNVN';
-        document.head.appendChild(s);
-        gtag('js', new Date());
-        gtag('config', 'G-15NZ4TXNVN');
-      });
-    </script>
-    <link rel="icon" href="/favicon.ico" sizes="32x32">
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
-    <style>
-        *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
-        :root,[data-theme=dark]{
-            --bg:#0a0a0f;
-            --bg-card:#12121a;
-            --bg-card-hover:#1a1a26;
-            --border:#1e1e30;
-            --text:#e4e4ed;
-            --text-muted:#8888a0;
-            --accent:#7c5cfc;
-            --accent-hover:#6a4ae0;
-            --accent-glow:rgba(124,92,252,.25);
-            --accent-light:rgba(124,92,252,.12);
-            --green:#4ade80;
-            --orange:#fb923c;
-            --blue:#60a5fa;
-            --code-bg:#08080e;
-            --toast-bg:#1a1a26;
-            --toast-text:#e4e4ed;
-            --radius:12px;
-            --radius-lg:20px
-        }
-        [data-theme=light]{
-            --bg:#fafafa;
-            --bg-card:#fff;
-            --bg-card-hover:#f0f0f5;
-            --border:#d4d4e0;
-            --text:#111;
-            --text-muted:#666;
-            --accent:#6d4cf5;
-            --accent-hover:#5a3dd6;
-            --accent-glow:rgba(109,76,245,.15);
-            --accent-light:rgba(109,76,245,.08);
-            --green:#16a34a;
-            --orange:#d97706;
-            --blue:#2563eb;
-            --code-bg:#f4f4f8;
-            --toast-bg:#222;
-            --toast-text:#fff;
-            --radius:12px;
-            --radius-lg:20px
-        }
-        html{scroll-behavior:smooth}
-        body{
-            font-family:'Inter',-apple-system,sans-serif;
-            background:var(--bg);
-            color:var(--text);
-            line-height:1.6;
-            -webkit-font-smoothing:antialiased;
-            transition:background .3s,color .3s
-        }
-        a{color:var(--accent);text-decoration:none}
-        a:hover{text-decoration:underline}
-        code{font-family:'JetBrains Mono',monospace;font-size:.875em}
-        .container{max-width:1100px;margin:0 auto;padding:0 24px}
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pullrun — One runtime for every agent task</title>
+<meta name="description" content="Pullrun boots any OCI image as a container, Firecracker microVM, or Apple Silicon VM. Same image, same API, ~150 ms memory restore, no daemon.">
+<link rel="canonical" href="https://pullrun.dev/">
+<meta property="og:url" content="https://pullrun.dev/">
+<meta property="og:title" content="Pullrun — One runtime for every agent task">
+<meta property="og:description" content="Any OCI image as a container, Firecracker microVM, or Apple Silicon VM. ~150 ms memory restore. Native MCP, Kubernetes CRI, and SDKs.">
+<meta property="og:image" content="https://pullrun.dev/og-image.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Pullrun — One runtime for every agent task">
+<meta name="twitter:description" content="Any OCI image as a container, Firecracker microVM, or Apple Silicon VM. ~150 ms memory restore.">
+<meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
+<meta name="theme-color" content="#f4f1ea">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Pullrun",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Linux, macOS, Windows",
+  "downloadUrl": "https://github.com/pullrun/pullrun",
+  "description": "One runtime for every agent task. OCI images as containers, Firecracker microVMs, or Apple Silicon VMs, with ~150 ms memory restore, native MCP, CRI, and SDKs.",
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+}
+</script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  window.addEventListener('load', function(){
+    var g = document.createElement('script');
+    g.async = true;
+    g.src = 'https://www.googletagmanager.com/gtag/js?id=G-15NZ4TXNVN';
+    document.head.appendChild(g);
+    gtag('js', new Date());
+    gtag('config', 'G-15NZ4TXNVN');
+  });
+  (function(){
+    try {
+      var saved = localStorage.getItem('pullrun-theme');
+      var system = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', saved || system);
+    } catch (e) {}
+  })();
+</script>
+<style>
+:root{
+  --paper:#f4f1ea; --surface:#fbfaf7; --surface-2:#efebe2;
+  --ink:#12130f; --muted:#55584f; --faint:#686a5f;
+  --line:#d7d2c6; --line-strong:#b9b3a5;
+  --accent:#b33a17; --accent-2:#8e2b0f; --accent-soft:#f3ded5;
+  --code:#151611; --code-ink:#ece8dc; --code-muted:#a8a495;
+  --ok:#2e6a4d; --warn:#8a5a12;
+  --radius:4px; --radius-sm:2px;
+  --sans:"Instrument Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono:"IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+  --max:1200px; --gutter:clamp(20px,4vw,48px);
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+[data-theme="dark"]{
+  --paper:#0c0d0b; --surface:#141512; --surface-2:#191a16;
+  --ink:#f1ede3; --muted:#bab7aa; --faint:#a3a092;
+  --line:#2b2c26; --line-strong:#45463d;
+  --accent:#ff8b67; --accent-2:#ffab8f; --accent-soft:#2a1a14;
+  --code:#070805; --code-ink:#ece8dc; --code-muted:#a8a495;
+  --ok:#84c9a6; --warn:#e2b46f;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{
+  background:var(--paper); color:var(--ink); font-family:var(--sans);
+  font-size:16px; line-height:1.55; -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+::selection{background:var(--accent);color:#fff}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit}
+button{cursor:pointer;background:none;border:0;color:inherit}
+img{max-width:100%;display:block}
+code,kbd,pre{font-family:var(--mono)}
+section[id],main[id]{scroll-margin-top:96px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.skip{position:fixed;top:8px;left:8px;z-index:1000;background:var(--ink);color:var(--paper);padding:10px 14px;border-radius:var(--radius);transform:translateY(-200%)}
+.skip:focus{transform:none}
+.wrap{width:100%;max-width:var(--max);margin:0 auto;padding:0 var(--gutter)}
+.mono{font-family:var(--mono)}
+.eyebrow,.kicker{font-family:var(--mono);font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.kicker{display:flex;align-items:center;gap:10px;margin-bottom:18px}
+.kicker .num{color:var(--accent);font-weight:500}
+.kicker::after{content:"";height:1px;width:42px;background:var(--line-strong)}
+h1,h2,h3{font-weight:620;letter-spacing:-.035em;line-height:1.02}
+h2{font-size:clamp(2rem,4.2vw,3.5rem)}
+h3{font-size:1.08rem;letter-spacing:-.015em;line-height:1.25}
+p{color:var(--muted)}
+.lede{font-size:clamp(1.05rem,1.7vw,1.24rem);line-height:1.55;color:var(--muted);max-width:58ch}
+.lede strong{color:var(--ink);font-weight:600}
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin:28px 0 0}
+.btn{display:inline-flex;align-items:center;gap:9px;min-height:46px;padding:0 18px;border:1px solid transparent;border-radius:var(--radius);font-size:.92rem;font-weight:600;transition:background .18s var(--ease),border-color .18s var(--ease),color .18s var(--ease),transform .18s var(--ease)}
+.btn:hover{transform:translateY(-1px)}
+.btn-primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn-primary:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn-secondary{border-color:var(--line-strong);color:var(--ink);background:transparent}
+.btn-secondary:hover{border-color:var(--ink);background:var(--surface)}
+.btn-accent{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-accent:hover{background:var(--accent-2);border-color:var(--accent-2)}
+.btn-ghost{min-height:36px;padding:0 12px;border-color:var(--line);color:var(--muted);font-size:.8rem;font-weight:500}
+.btn-ghost:hover{color:var(--ink);border-color:var(--line-strong)}
+.arrow{font-family:var(--mono);font-size:.95em}
 
-        :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+/* header */
+.site-header{position:sticky;top:0;z-index:100;background:color-mix(in srgb,var(--paper) 92%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.site-header .wrap{display:flex;align-items:center;height:80px;gap:28px}
+.brand{display:flex;align-items:center;flex:0 0 auto}
+.brand img{height:auto;width:150px}
+.brand .logo-dark{display:none}
+[data-theme="dark"] .brand .logo-light{display:none}
+[data-theme="dark"] .brand .logo-dark{display:block}
+.nav{display:flex;align-items:center;gap:22px;margin-left:auto}
+.nav a{font-size:.84rem;font-weight:520;color:var(--muted);white-space:nowrap;transition:color .15s}
+.nav a:hover{color:var(--ink)}
+.nav .nav-cta{color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--radius-sm);padding:8px 11px;font-weight:600}
+.nav .nav-cta:hover{border-color:var(--accent);color:var(--accent)}
+.header-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
+.icon-btn{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--line);border-radius:var(--radius-sm);color:var(--muted);font-size:1rem;transition:.18s}
+.icon-btn:hover{color:var(--ink);border-color:var(--line-strong)}
+.menu-btn{display:none}
+.mobile-menu{display:none;border-bottom:1px solid var(--line);background:var(--surface)}
+.mobile-menu.open{display:block}
+.mobile-menu .wrap{display:block;height:auto;padding-top:8px;padding-bottom:12px}
+.mobile-menu a{display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);font-size:1rem;color:var(--ink)}
+.mobile-menu a:last-child{border-bottom:0}
 
-        /* Toast */
-        #toast{
-            position:fixed;bottom:24px;left:50%;transform:translateX(-50%);
-            background:var(--toast-bg);color:var(--toast-text);
-            padding:12px 24px;border-radius:8px;font-size:.875rem;font-weight:500;
-            z-index:999;opacity:0;transition:opacity .3s;pointer-events:none;
-            border:1px solid var(--border)
-        }
-        #toast.show{opacity:1}
+/* hero */
+.hero{padding:clamp(54px,9vw,110px) 0 clamp(34px,5vw,62px);border-bottom:1px solid var(--line)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.28fr) minmax(320px,.72fr);gap:clamp(32px,6vw,86px);align-items:center}
+.hero h1{font-size:clamp(2.85rem,5.35vw,5.45rem);line-height:.96;letter-spacing:-.055em;font-weight:640;margin:16px 0 22px}
+.hero h1 em{font-style:normal;color:var(--accent)}
+.hero .lede{max-width:50ch}
+.hero-facts{list-style:none;display:flex;flex-wrap:wrap;gap:14px 26px;margin-top:30px;padding-top:18px;border-top:1px solid var(--line)}
+.hero-facts li{font-size:.78rem;color:var(--muted);display:flex;gap:8px;align-items:baseline}
+.hero-facts strong{font-family:var(--mono);font-size:.83rem;font-weight:500;color:var(--ink)}
+.hero-note{font-size:.72rem;color:var(--faint);margin-top:12px}
 
-        /* Keyboard hint */
-        #kbd-hint{
-            position:fixed;bottom:24px;right:24px;
-            background:var(--bg-card);color:var(--text-muted);
-            border:1px solid var(--border);border-radius:8px;
-            padding:8px 14px;font-size:.75rem;z-index:99;cursor:pointer;
-            transition:opacity .3s
-        }
-        #kbd-hint:hover{color:var(--text)}
-        @media(max-width:768px){#kbd-hint{display:none}}
+.trace{background:var(--code);border:1px solid #2d2e26;border-radius:var(--radius);overflow:hidden;color:var(--code-ink);box-shadow:0 20px 50px rgba(0,0,0,.12)}
+.trace-bar{display:flex;align-items:center;gap:7px;padding:11px 14px;border-bottom:1px solid #2d2e26;color:var(--code-muted);font-family:var(--mono);font-size:.68rem;letter-spacing:.04em}
+.trace-bar i{width:7px;height:7px;border-radius:50%;background:#4a4b40}
+.trace-bar i:first-child{background:#b4543c}.trace-bar i:nth-child(2){background:#a3823b}.trace-bar i:nth-child(3){background:#4e7d5e}
+.trace-bar span{margin-left:6px}
+.trace-body{padding:18px 18px 16px;font-family:var(--mono);font-size:.77rem;line-height:1.8}
+.trace-line{display:grid;grid-template-columns:24px 1fr auto;gap:8px;padding:6px 0;color:var(--code-ink)}
+.trace-line .n{color:#a8a495}
+.trace-line .ok{color:#82b79a;font-size:.68rem}
+.trace-line.dim{color:var(--code-muted)}
+.trace-cmd{color:#f3a184}
+.trace-foot{display:flex;justify-content:space-between;gap:12px;padding:11px 18px;border-top:1px solid #2d2e26;font-family:var(--mono);font-size:.66rem;color:var(--code-muted)}
+.trace-foot b{color:#e9c39e;font-weight:500}
 
-        /* Keyboard modal */
-        #kbd-modal{
-            display:none;position:fixed;inset:0;z-index:200;
-            background:rgba(0,0,0,.6);align-items:center;justify-content:center
-        }
-        #kbd-modal.open{display:flex}
-        #kbd-modal .box{
-            background:var(--bg-card);border:1px solid var(--border);
-            border-radius:var(--radius-lg);padding:32px;max-width:420px;width:90%
-        }
-        #kbd-modal h3{font-size:1.125rem;margin-bottom:16px}
-        #kbd-modal table{width:100%;font-size:.8125rem}
-        #kbd-modal td{padding:6px 0}
-        #kbd-modal td:first-child{
-            font-family:'JetBrains Mono',monospace;
-            background:var(--accent-light);color:var(--accent);
-            padding:2px 10px;border-radius:4px;display:inline-block;
-            font-size:.75rem;font-weight:600
-        }
-        #kbd-modal td:last-child{color:var(--text-muted);padding-left:16px}
-        #kbd-modal .close{
-            margin-top:16px;text-align:right;font-size:.8125rem;color:var(--text-muted);cursor:pointer
-        }
-        #kbd-modal .close:hover{color:var(--text)}
+/* proof */
+.proof{border-bottom:1px solid var(--line);background:var(--surface)}
+.proof-grid{display:grid;grid-template-columns:repeat(4,1fr)}
+.proof-item{padding:24px 0 22px;border-right:1px solid var(--line);padding-right:20px}
+.proof-item:last-child{border-right:0}
+.proof-item .v{font-family:var(--mono);font-size:1.35rem;letter-spacing:-.03em;color:var(--ink)}
+.proof-item .l{font-size:.74rem;color:var(--muted);margin-top:2px}
+.proof-item .s{font-size:.68rem;color:var(--faint);margin-top:1px}
 
-        /* Nav */
-        nav{
-            position:fixed;top:0;left:0;right:0;z-index:100;
-            background:rgba(10,10,15,.8);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
-            border-bottom:1px solid var(--border)
-        }
-        [data-theme=light] nav{background:rgba(250,250,250,.9)}
-        nav .container{display:flex;align-items:center;justify-content:space-between;height:64px}
-        nav .logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.125rem;color:var(--text)}
-        nav .logo img{height:56px;width:auto}
-        [data-theme=dark] .logo-light,[data-theme=light] .logo-dark{display:none}
-        nav .links{display:flex;align-items:center;gap:16px}
-        nav .links a{color:var(--text-muted);font-size:.875rem;font-weight:500;transition:color .2s}
-        nav .links a:hover{color:var(--text);text-decoration:none}
-        .nav-cta{
-            background:var(--accent-light);color:var(--accent) !important;
-            padding:6px 16px;border-radius:6px;font-weight:600;
-            border:1px solid rgba(124,92,252,.25);transition:all .2s
-        }
-        .nav-cta:hover{background:var(--accent);color:#fff !important;border-color:var(--accent)}
-        .theme-toggle{
-            background:none;border:1px solid var(--border);border-radius:6px;
-            color:var(--text-muted);cursor:pointer;padding:6px 10px;
-            font-size:.875rem;transition:all .2s;display:flex;align-items:center;gap:4px
-        }
-        .theme-toggle:hover{color:var(--text);border-color:var(--accent)}
+/* sections */
+.section{padding:clamp(66px,9vw,120px) 0;border-bottom:1px solid var(--line)}
+.section-head{display:grid;grid-template-columns:1fr minmax(280px,.72fr);gap:30px;align-items:end;margin-bottom:46px}
+.section-head .lede{margin:0}
+.section-head h2{max-width:16ch}
+.section-head p{margin-top:14px;max-width:56ch}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:clamp(30px,6vw,80px);align-items:start}
+.stack{display:grid;gap:0}
+.row{display:grid;grid-template-columns:44px 1fr;gap:18px;padding:22px 0;border-top:1px solid var(--line)}
+.row:last-child{border-bottom:1px solid var(--line)}
+.row .n{font-family:var(--mono);font-size:.74rem;color:var(--accent);padding-top:3px}
+.row h3{margin-bottom:6px}
+.row p{font-size:.9rem;max-width:60ch}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.chip{font-family:var(--mono);font-size:.66rem;color:var(--muted);border:1px solid var(--line);padding:4px 7px;border-radius:2px;background:var(--surface)}
 
-        /* Mobile sticky nav */
-        .mobile-nav{
-            display:none;position:fixed;bottom:0;left:0;right:0;z-index:100;
-            background:var(--bg-card);border-top:1px solid var(--border);
-            padding:8px 16px;justify-content:space-around
-        }
-        .mobile-nav a{
-            display:flex;flex-direction:column;align-items:center;gap:2px;
-            color:var(--text-muted);font-size:.6875rem;font-weight:500;text-decoration:none
-        }
-        .mobile-nav a span{font-size:1.125rem}
-        .nav-theme-toggle{display:inline-flex}
-        @media(max-width:768px){
-            .mobile-nav{display:flex}
-            nav .links{display:none}
-            body{padding-bottom:56px;overflow-x:hidden}
-        }
+/* architecture */
+.arch-shell{border:1px solid var(--line);background:var(--surface);border-radius:var(--radius);overflow:hidden}
+.flow{display:grid;grid-template-columns:repeat(5,1fr);gap:0;border-bottom:1px solid var(--line)}
+.flow-node{padding:18px 14px;border-right:1px solid var(--line);min-height:122px;transition:background .18s}
+.flow-node:last-child{border-right:0}
+.flow-node .fn{font-family:var(--mono);font-size:.68rem;color:var(--faint);margin-bottom:16px}
+.flow-node .ft{font-size:.83rem;font-weight:600;line-height:1.3}
+.flow-node .fd{font-size:.7rem;color:var(--muted);margin-top:4px;line-height:1.35}
+.flow-node.active{background:var(--accent-soft)}
+.flow-node.active .fn{color:var(--accent)}
+.tabs{display:block}
+.tablist{display:flex;gap:0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin}
+.tablist button{position:relative;padding:15px 16px;font-family:var(--mono);font-size:.72rem;color:var(--muted);white-space:nowrap;border-right:1px solid var(--line);transition:.18s}
+.tablist button:last-child{border-right:0}
+.tablist button[aria-selected="true"]{color:var(--ink);background:var(--surface)}
+.tablist button[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--accent)}
+.tablist button:hover{color:var(--ink)}
+.tab-panel{padding:24px}
+.tab-panel[hidden]{display:none}
+.tab-panel h3{margin-bottom:8px}
+.tab-panel p{font-size:.9rem;max-width:70ch}
+.code{background:var(--code);color:var(--code-ink);border-radius:var(--radius-sm);padding:14px 16px;font-family:var(--mono);font-size:.75rem;line-height:1.7;overflow:auto;position:relative}
+.code .prompt{color:#7fb79a}.code .c{color:#8d8b7e}.code .o{color:#e9c39e}
+.code-wrap{position:relative}
+.copy{position:absolute;right:8px;top:8px;font-family:var(--mono);font-size:.62rem;color:#aaa696;border:1px solid #3c3d33;padding:4px 7px;border-radius:2px;background:#1b1c16}
+.copy:hover{color:#fff;border-color:#777}
+.arch-notes{display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--line)}
+.arch-notes div{padding:16px;border-right:1px solid var(--line);font-size:.75rem;color:var(--muted)}
+.arch-notes div:last-child{border-right:0}
+.arch-notes b{display:block;color:var(--ink);font-family:var(--mono);font-weight:500;font-size:.7rem;margin-bottom:4px}
 
-        /* Hero */
-        .hero{
-            padding:160px 0 100px;
-            text-align:center;
-            position:relative;
-            overflow:hidden
-        }
-        .hero::before{
-            content:'';
-            position:absolute;top:50%;left:50%;translate:-50% -50%;
-            width:900px;height:900px;
-            background:radial-gradient(circle,var(--accent-glow) 0%,transparent 70%);
-            pointer-events:none
-        }
-        .hero .inner{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center;text-align:left}
-        @media(max-width:800px){.hero .inner{grid-template-columns:1fr;text-align:center}}
-        .hero .left{position:relative;z-index:1}
-        .hero .right.diagram-wrapper{display:flex;align-items:center;justify-content:center}
-        .hero .right svg{width:100%;max-width:520px;height:auto}
-        .hero h1{
-            font-size:clamp(1.9rem,4vw,3.1rem);
-            font-weight:800;
-            letter-spacing:-.05em;
-            line-height:1.1;
-            margin-bottom:16px
-        }
-        .hero h1 .tagline{background:linear-gradient(135deg,var(--accent),var(--blue));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
-        .hero .sub{
-            font-size:clamp(1.1rem,2vw,1.35rem);
-            color:var(--text-muted);
-            margin-bottom:8px;
-            font-weight:500
-        }
-        .hero .sub strong{color:var(--text)}
-        .hero .tags{
-            display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px
-        }
-        @media(max-width:800px){.hero .tags{justify-content:center}}
-        .hero .tag{
-            display:inline-flex;align-items:center;gap:6px;
-            padding:6px 14px;border-radius:20px;
-            font-size:.8125rem;font-weight:500;
-            background:var(--accent-light);color:var(--accent);
-            border:1px solid rgba(124,92,252,.2)
-        }
-        .hero .buttons{display:flex;gap:12px;flex-wrap:wrap}
-        @media(max-width:800px){.hero .buttons{justify-content:center}}
-        .btn{
-            display:inline-flex;align-items:center;gap:8px;
-            padding:12px 28px;border-radius:8px;
-            font-size:.9375rem;font-weight:600;
-            border:none;cursor:pointer;
-            transition:all .2s;font-family:inherit
-        }
-        .btn-primary{background:var(--accent);color:#fff}
-        .btn-primary:hover{background:var(--accent-hover);text-decoration:none;box-shadow:0 0 30px var(--accent-glow)}
-        .btn-secondary{background:var(--bg-card);color:var(--text);border:1px solid var(--border)}
-        .btn-secondary:hover{background:var(--bg-card-hover);text-decoration:none}
-        .btn-ghost{background:transparent;color:var(--text-muted);border:1px solid var(--border)}
-        .btn-ghost:hover{color:var(--text);border-color:var(--accent)}
+/* use cases */
+.cases{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.case{padding:26px 24px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface);min-height:210px;display:flex;flex-direction:column;transition:background .18s}
+.case:hover{background:var(--surface-2)}
+.case .top{display:flex;justify-content:space-between;gap:12px;margin-bottom:18px}
+.case .n{font-family:var(--mono);font-size:.68rem;color:var(--accent)}
+.case h3{font-size:1.05rem;margin-bottom:8px}
+.case p{font-size:.84rem;max-width:48ch}
+.case .link{margin-top:auto;padding-top:18px;font-family:var(--mono);font-size:.7rem;color:var(--ink)}
+.case .link span{color:var(--accent)}
 
-        /* Sections */
-        section{padding:80px 0}
-        .section-label{
-            display:inline-block;
-            font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;
-            color:var(--accent);margin-bottom:8px
-        }
-        section h2{
-            font-size:clamp(1.5rem,3vw,2.25rem);
-            font-weight:700;
-            letter-spacing:-.02em;
-            margin-bottom:12px
-        }
-        section h2 + p{
-            color:var(--text-muted);
-            font-size:1.05rem;
-            max-width:600px
-        }
+/* demo */
+.demo-grid{display:grid;grid-template-columns:minmax(240px,.38fr) 1fr;gap:clamp(24px,4vw,48px);align-items:start}
+.demo-nav{display:grid;border-top:1px solid var(--line)}
+.demo-nav button{text-align:left;display:grid;grid-template-columns:30px 1fr;gap:10px;padding:16px 0;border-bottom:1px solid var(--line);color:var(--muted);transition:.18s}
+.demo-nav button:hover{color:var(--ink)}
+.demo-nav button[aria-selected="true"]{color:var(--ink)}
+.demo-nav .dn{font-family:var(--mono);font-size:.68rem;color:var(--faint)}
+.demo-nav button[aria-selected="true"] .dn{color:var(--accent)}
+.demo-nav .dt{display:block;font-size:.9rem;font-weight:600}
+.demo-nav .dd{display:block;font-size:.72rem;color:var(--faint);margin-top:2px}
+.demo-panel{min-height:330px}
+.demo-panel[hidden]{display:none}
+.demo-panel h3{margin-bottom:8px}
+.demo-panel p{margin-bottom:16px;font-size:.88rem}
+.terminal{border:1px solid #30312a;border-radius:var(--radius-sm);overflow:hidden;background:var(--code);color:var(--code-ink)}
+.terminal-bar{display:flex;align-items:center;gap:7px;padding:10px 13px;border-bottom:1px solid #30312a;color:var(--code-muted);font-family:var(--mono);font-size:.68rem}
+.terminal-bar i{width:7px;height:7px;border-radius:50%;background:#4d4e43}
+.terminal-bar i:first-child{background:#b4543c}.terminal-bar i:nth-child(2){background:#a3823b}.terminal-bar i:nth-child(3){background:#4e7d5e}
+.terminal-bar span{margin-left:5px}
+.terminal pre{padding:16px;overflow:auto;font-size:.76rem;line-height:1.75;white-space:pre-wrap;word-break:break-word}
+.term-ok{color:#8bc7a4}.term-cmd{color:#f3a184}.term-dim{color:#9a9789}
+.meta-line{display:flex;justify-content:space-between;gap:12px;margin-top:10px;font-size:.7rem;color:var(--faint)}
 
-        /* Problem section */
-        #problem{text-align:center}
-        #problem h2{max-width:700px;margin-left:auto;margin-right:auto}
-        #problem h2 + p{max-width:700px;margin:0 auto 48px}
-        .problem-grid{
-            display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;
-            text-align:left;max-width:1000px;margin:0 auto
-        }
-        .problem-card{
-            background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
-            padding:24px;transition:all .2s
-        }
-        .problem-card .icon{font-size:1.5rem;margin-bottom:10px}
-        .problem-card h3{font-size:1rem;font-weight:600;margin-bottom:6px}
-        .problem-card p{font-size:.8125rem;color:var(--text-muted);line-height:1.6}
-        .problem-card.highlighted{
-            background:linear-gradient(135deg,var(--accent-light) 0%,var(--bg-card) 70%);
-            border-color:var(--accent);box-shadow:0 0 30px rgba(124,92,252,.08)
-        }
+/* benchmarks */
+.bench-wrap{border-top:1px solid var(--line)}
+.table-scroll{overflow-x:auto;max-width:100%;min-width:0}
+table{width:100%;border-collapse:collapse;font-size:.84rem;min-width:620px}
+th,td{text-align:left;padding:13px 12px;border-bottom:1px solid var(--line)}
+th{font-family:var(--mono);font-size:.66rem;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);font-weight:500}
+td:first-child{color:var(--ink)}
+td.num{font-family:var(--mono);font-size:.8rem;white-space:nowrap}
+td.mut{color:var(--faint);font-size:.75rem}
+tr:hover td{background:var(--surface)}
+.method{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.method summary{cursor:pointer;font-family:var(--mono);font-size:.72rem;color:var(--muted)}
+.method p{font-size:.78rem;margin-top:10px;max-width:85ch}
+.note{font-size:.72rem;color:var(--faint);margin-top:12px;max-width:90ch}
 
-        /* Features grid */
-        #features{text-align:center}
-        #features h2 + p{margin:0 auto 48px}
-        .features-grid{
-            display:grid;
-            grid-template-columns:repeat(auto-fit,minmax(260px,1fr));
-            gap:16px;
-            text-align:left
-        }
-        .feature-card{
-            background:var(--bg-card);
-            border:1px solid var(--border);
-            border-radius:var(--radius);
-            padding:28px;
-            transition:all .2s
-        }
-        .feature-card:hover{background:var(--bg-card-hover);border-color:var(--accent)}
-        .feature-card.featured{
-            background:linear-gradient(135deg,var(--accent-light) 0%,var(--bg-card) 60%);
-            border-color:rgba(124,92,252,.25);
-            box-shadow:0 0 30px rgba(124,92,252,.06)
-        }
-        .feature-card.featured:hover{border-color:var(--accent);box-shadow:0 0 40px var(--accent-glow)}
-        .feature-card .icon{font-size:1.5rem;margin-bottom:12px}
-        .feature-card h3{font-size:1rem;font-weight:600;margin-bottom:6px}
-        .feature-card p{font-size:.875rem;color:var(--text-muted);line-height:1.5}
+/* trust */
+.trust-grid{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.trust-card{padding:22px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface)}
+.trust-card .ico{font-family:var(--mono);font-size:.7rem;color:var(--accent);margin-bottom:14px}
+.trust-card h3{font-size:.95rem;margin-bottom:6px}
+.trust-card p{font-size:.78rem;line-height:1.5}
+.trust-card a{color:var(--ink);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line-strong)}
+.enterprise{margin-top:38px;border-top:1px solid var(--line);padding-top:28px;display:grid;grid-template-columns:.8fr 1.2fr;gap:30px}
+.enterprise p{font-size:.88rem;max-width:60ch}
+.enterprise .lanes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.lane{border:1px solid var(--line);padding:16px;background:var(--surface)}
+.lane b{display:block;font-size:.86rem;margin-bottom:4px}
+.lane span{font-size:.74rem;color:var(--muted)}
 
-        /* Scroll stats */
-        #scroll-stats{
-            text-align:center;
-            background:var(--bg-card);
-            border-top:1px solid var(--border);
-            border-bottom:1px solid var(--border)
-        }
-        #scroll-stats h2 + p{margin:0 auto 48px}
-        .stats-grid{
-            display:grid;
-            grid-template-columns:repeat(4,1fr);
-            gap:24px;
-            max-width:800px;
-            margin:0 auto
-        }
-        @media(max-width:600px){.stats-grid{grid-template-columns:repeat(2,1fr)}}
-        .stat-item{text-align:center}
-        .stat-item .num{
-            font-size:clamp(2rem,4vw,3rem);
-            font-weight:800;
-            letter-spacing:-.03em;
-            background:linear-gradient(135deg,var(--accent),var(--blue));
-            -webkit-background-clip:text;
-            -webkit-text-fill-color:transparent;
-            background-clip:text
-        }
-        .stat-item .label{font-size:.8125rem;color:var(--text-muted);margin-top:4px}
-        .stat-item .sub{font-size:.6875rem;color:var(--text-muted);margin-top:2px;opacity:.6}
+/* install */
+.install-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(30px,6vw,80px);align-items:start}
+.install-grid > *{min-width:0}
+.code-wrap,.code{min-width:0;max-width:100%}
+.install h2{max-width:11ch}
+.install .code{margin-top:18px}
+.steps{list-style:none;counter-reset:s}
+.steps li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);font-size:.84rem;color:var(--muted)}
+.steps li::before{content:"0" counter(s);font-family:var(--mono);font-size:.68rem;color:var(--accent);padding-top:2px}
+.steps b{color:var(--ink);font-weight:600}
+.install-links{display:flex;flex-wrap:wrap;gap:16px;margin-top:20px;font-family:var(--mono);font-size:.72rem}
+.install-links a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 
-        /* Terminal demo */
-        #demo{background:var(--bg-card);border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
-        #demo .container{display:grid;grid-template-columns:1fr 1fr;gap:48px;align-items:center}
-        @media(max-width:768px){#demo .container{grid-template-columns:1fr}}
-        #demo h2{font-size:clamp(1.25rem,2.5vw,1.75rem)}
-        #demo h2 + p{font-size:.9375rem}
-        .terminal{
-            background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);
-            font-family:'JetBrains Mono',monospace;font-size:.8125rem;line-height:1.7;
-            overflow:hidden;position:relative
-        }
-        .terminal-bar{
-            display:flex;align-items:center;gap:8px;
-            padding:10px 16px;border-bottom:1px solid var(--border);
-            background:rgba(0,0,0,.2)
-        }
-        .terminal-bar .dot{width:10px;height:10px;border-radius:50%}
-        .terminal-bar .dot.r{background:#ff5f57}
-        .terminal-bar .dot.y{background:#ffbd2e}
-        .terminal-bar .dot.g{background:#28c840}
-        .terminal-bar .title{font-size:.75rem;color:var(--text-muted);margin-left:8px}
-        .terminal-body{padding:16px 20px;min-height:260px;position:relative}
-        .terminal-line{white-space:pre-wrap;word-break:break-all}
-        .terminal-line .prompt{color:var(--green)}
-        .terminal-line .output{color:var(--text-muted)}
-        .terminal-line .fn{color:var(--blue)}
-        .terminal-line .cm{color:#5a5a72;font-style:italic}
-        .terminal-cursor{
-            display:inline-block;width:8px;height:1.1em;
-            background:var(--accent);vertical-align:text-bottom;
-            animation:blink 1s step-end infinite
-        }
-        @keyframes blink{50%{opacity:0}}
-        .terminal-input-line{display:flex;align-items:center;gap:4px;margin-top:8px}
-        .terminal-input-line .prompt{color:var(--green)}
-        .terminal-input{
-            background:transparent;border:none;color:var(--text);
-            font-family:'JetBrains Mono',monospace;font-size:.8125rem;
-            flex:1;outline:none;caret-color:var(--accent)
-        }
-        .terminal-copy-btn{
-            position:absolute;top:8px;right:8px;
-            background:var(--bg-card);border:1px solid var(--border);border-radius:6px;
-            color:var(--text-muted);cursor:pointer;padding:4px 10px;
-            font-size:.75rem;transition:all .2s;font-family:inherit
-        }
-        .terminal-copy-btn:hover{color:var(--text);border-color:var(--accent)}
+/* footer */
+.site-footer{padding:42px 0 34px;background:var(--paper)}
+.footer-top{display:flex;justify-content:space-between;gap:30px;padding-bottom:26px;border-bottom:1px solid var(--line)}
+.footer-brand img{height:auto;width:132px;display:block}
+.site-footer .logo-dark{display:none}
+[data-theme="dark"] .site-footer .logo-light{display:none}
+[data-theme="dark"] .site-footer .logo-dark{display:block}
+.footer-brand p{font-size:.76rem;margin-top:12px;max-width:34ch}
+.footer-cols{display:flex;gap:clamp(28px,6vw,80px);flex-wrap:wrap}
+.footer-cols div{display:grid;gap:8px;align-content:start}
+.footer-cols b{font-family:var(--mono);font-size:.64rem;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);font-weight:500;margin-bottom:2px}
+.footer-cols a{font-size:.78rem;color:var(--muted)}
+.footer-cols a:hover{color:var(--ink)}
+.footer-bottom{display:flex;justify-content:space-between;gap:16px;padding-top:18px;font-family:var(--mono);font-size:.66rem;color:var(--faint);flex-wrap:wrap}
+.toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,20px);background:var(--ink);color:var(--paper);padding:9px 14px;border-radius:2px;font-family:var(--mono);font-size:.7rem;opacity:0;pointer-events:none;transition:.2s;z-index:300}
+.toast.show{opacity:1;transform:translate(-50%,0)}
 
-        /* Why section */
-        #why{text-align:center}
-        #why h2 + p{margin:0 auto 48px}
-        .why-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
-        .why-card{
-            background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
-            padding:20px;text-align:center
-        }
-        .why-card .big{font-size:1.5rem;font-weight:800;color:var(--accent);margin-bottom:4px}
-        .why-card .label{font-size:.8125rem;color:var(--text-muted)}
-        .why-card .sub{font-size:.75rem;color:var(--text-muted);margin-top:2px}
-
-        /* Comparison */
-        #comparison{text-align:center}
-        #comparison h2 + p{margin:0 auto 48px}
-        .benchmark-bar{
-            display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:20px
-        }
-        .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-lg)}
-        table{width:100%;border-collapse:collapse;font-size:.875rem;text-align:left}
-        th,td{padding:14px 20px;border-bottom:1px solid var(--border)}
-        th{background:var(--bg-card);font-weight:600;white-space:nowrap}
-        tr:last-child td{border-bottom:none}
-        td:first-child{font-weight:500}
-        .check{color:var(--green)}
-        .cross{color:#555}
-        td.center{text-align:center}
-        .disclaimer{font-size:.75rem;color:var(--text-muted);margin-top:12px}
-        @media(max-width:600px){
-            .table-wrap table,.table-wrap thead,.table-wrap tbody,.table-wrap tr,.table-wrap th,.table-wrap td{display:block}
-            .table-wrap thead{display:none}
-            .table-wrap td{padding:10px 14px;text-align:right;border-bottom:none}
-            .table-wrap td:first-child{text-align:left;font-weight:600;padding-top:14px;border-bottom:1px solid var(--border)}
-            .table-wrap td.center{text-align:right}
-            .table-wrap td:not(:first-child){padding-top:2px;padding-bottom:2px}
-            .table-wrap td:not(:first-child)::before{content:attr(data-label);float:left;color:var(--text-muted);font-weight:400}
-        }
-
-        /* Animated SVG */
-        .diagram-wrapper{position:relative}
-        .diagram-wrapper svg{width:100%;max-width:400px;height:auto}
-        .diagram-wrapper .diagram-node{cursor:pointer}
-        .diagram-wrapper .diagram-node:hover{opacity:.85}
-        /* Animation states — start hidden, fade in via JS */
-        .anim-arrow,.anim-logo,.anim-branches,.anim-platform,.anim-arrows2,.anim-backend{opacity:0;transition:opacity .7s ease}
-        .anim-arrow.visible,.anim-logo.visible,.anim-branches.visible,.anim-platform.visible,.anim-arrows2.visible,.anim-backend.visible{opacity:1}
-        .diagram-tooltip{
-            position:absolute;background:var(--bg-card);border:1px solid var(--border);
-            border-radius:8px;padding:12px 16px;font-size:.75rem;
-            color:var(--text-muted);z-index:10;pointer-events:none;
-            opacity:0;transition:opacity .2s;max-width:200px;
-            box-shadow:0 8px 24px rgba(0,0,0,.4)
-        }
-        .diagram-tooltip.show{opacity:1}
-        .diagram-tooltip strong{color:var(--text);display:block;margin-bottom:4px}
-        .diagram-tooltip code{font-size:.6875rem;color:var(--accent)}
-
-        /* Architecture section */
-        #architecture{text-align:center}
-        #architecture h2 + p{margin:0 auto 48px;max-width:650px}
-        .arch-layers{max-width:600px;margin:0 auto 32px}
-        .arch-layer{
-            background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);
-            padding:20px 24px;margin:0
-        }
-        .arch-layer.top{border-color:rgba(96,165,250,.3)}
-        .arch-layer.middle{background:linear-gradient(135deg,var(--accent-light),var(--bg-card));border-color:var(--accent)}
-        .arch-layer.bottom{border-color:rgba(251,191,36,.2)}
-        .arch-label{font-size:.6875rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--text-muted);margin-bottom:10px}
-        .arch-subtext{font-size:.8125rem;color:var(--text-muted);font-family:'JetBrains Mono',monospace}
-        .arch-grid{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
-        .arch-pill{
-            display:inline-flex;padding:6px 16px;border-radius:20px;
-            font-size:.8125rem;font-weight:600;
-            background:var(--accent-light);color:var(--accent);
-            border:1px solid rgba(124,92,252,.2)
-        }
-        .arch-pill.sm{font-size:.75rem;padding:4px 12px;background:#2a2a15;color:#fcd34d;border-color:rgba(251,191,36,.2)}
-        .arch-arrow{font-size:1.25rem;color:var(--text-muted);padding:6px 0;opacity:.5}
-        .arch-note{font-size:.8125rem;color:var(--text-muted);max-width:550px;margin:0 auto;line-height:1.6}
-
-        /* Ecosystem section */
-        #ecosystem{text-align:center}
-        #ecosystem h2 + p{margin:0 auto 48px;max-width:600px}
-        .ecosystem-table-wrap{overflow-x:auto;max-width:700px;margin:0 auto}
-        .ecosystem-table{width:100%;border-collapse:collapse;font-size:.875rem;text-align:left}
-        .ecosystem-table th,.ecosystem-table td{padding:14px 20px;border-bottom:1px solid var(--border)}
-        .ecosystem-table th{background:var(--bg-card);font-weight:600;white-space:nowrap;font-size:.8125rem}
-        .ecosystem-table tr:last-child td{border-bottom:none}
-        .ecosystem-table td:first-child{font-weight:600;white-space:nowrap}
-        @media(max-width:600px){
-            .ecosystem-table,.ecosystem-table thead,.ecosystem-table tbody,.ecosystem-table tr,.ecosystem-table th,.ecosystem-table td{display:block}
-            .ecosystem-table thead{display:none}
-            .ecosystem-table td{padding:10px 14px;text-align:right;border-bottom:none}
-            .ecosystem-table td:first-child{text-align:left;font-weight:600;padding-top:14px;border-bottom:1px solid var(--border)}
-            .ecosystem-table td::before{content:attr(data-label);float:left;color:var(--text-muted);font-weight:400}
-        }
-
-        /* Enterprise section */
-        #enterprise{text-align:center}
-        #enterprise h2 + p{margin:0 auto 48px;max-width:700px}
-        #enterprise .features-grid{margin-top:0}
-
-        /* CTA */
-        .cta{
-            text-align:center;
-            padding:100px 0;
-            position:relative;
-            overflow:hidden
-        }
-        .cta::before{
-            content:'';
-            position:absolute;top:50%;left:50%;translate:-50% -50%;
-            width:600px;height:600px;
-            background:radial-gradient(circle,var(--accent-glow) 0%,transparent 70%);
-            pointer-events:none
-        }
-        .cta h2{font-size:clamp(1.5rem,3vw,2.5rem);margin-bottom:12px}
-        .cta p{color:var(--text-muted);margin:0 auto 28px;font-size:1.05rem;max-width:600px}
-        .cta .btn-group{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;position:relative}
-        .cta .code-block{
-            background:var(--code-bg);border:1px solid var(--border);border-radius:var(--radius);
-            padding:16px 20px;font-family:'JetBrains Mono',monospace;font-size:.8125rem;line-height:1.7;
-            overflow-x:auto;white-space:pre;color:#c4c4d4;position:relative;
-            margin-top:32px;text-align:left;max-width:600px;margin-left:auto;margin-right:auto
-        }
-        .cta .code-block .prompt{color:var(--green)}
-        .cta .code-block .fn{color:var(--blue)}
-        .cta .code-block .output{color:var(--text-muted)}
-
-        /* Social proof bar */
-        .trust-bar{
-            padding:20px 0;
-            border-top:1px solid var(--border);
-            border-bottom:1px solid var(--border);
-            background:var(--bg-card);
-            font-size:.8125rem;
-            color:var(--text-muted)
-        }
-        .trust-bar .inner{
-            display:flex;align-items:center;justify-content:center;gap:32px;
-            flex-wrap:wrap
-        }
-        .trust-bar .item{
-            display:flex;align-items:center;gap:8px;
-            white-space:nowrap
-        }
-        .trust-bar .item .star{color:var(--orange)}
-        .trust-bar .item strong{color:var(--text);font-weight:600}
-        .trust-bar .item a{color:var(--text-muted);text-decoration:underline}
-        .trust-bar .item a:hover{color:var(--accent)}
-        .trust-bar .divider{width:1px;height:20px;background:var(--border)}
-        @media(max-width:600px){.trust-bar .divider{display:none}}
-        .trust-bar .gh-count{font-weight:700;color:var(--accent)}
-
-        /* FAQ */
-        #faq{text-align:center}
-        #faq h2 + p{margin:0 auto 48px}
-        .faq-list{max-width:700px;margin:0 auto;text-align:left}
-        .faq-item{
-            border:1px solid var(--border);
-            border-radius:var(--radius);
-            margin-bottom:8px;
-            overflow:hidden;
-            transition:border-color .2s
-        }
-        .faq-item:hover{border-color:var(--accent)}
-        .faq-item summary{
-            padding:16px 20px;
-            font-size:.9375rem;
-            font-weight:600;
-            cursor:pointer;
-            display:flex;
-            align-items:center;
-            justify-content:space-between;
-            list-style:none;
-            color:var(--text);
-            transition:color .2s
-        }
-        .faq-item summary::-webkit-details-marker{display:none}
-        .faq-item summary::after{
-            content:'+';
-            font-size:1.25rem;
-            color:var(--accent);
-            transition:transform .2s;
-            font-weight:400
-        }
-        .faq-item[open] summary::after{content:'−'}
-        .faq-item .answer{
-            padding:0 20px 16px;
-            font-size:.875rem;
-            color:var(--text-muted);
-            line-height:1.7
-        }
-        .faq-item .answer code{
-            font-size:.8125rem;
-            color:var(--accent);
-            background:var(--accent-light);
-            padding:1px 6px;
-            border-radius:4px
-        }
-
-        /* Animated data blocks in SVG */
-        .data-block{
-            animation:dataflow 3s ease-in-out infinite
-        }
-        @keyframes dataflow{
-            0%{opacity:0;transform:translateY(0)}
-            20%{opacity:1}
-            80%{opacity:1}
-            100%{opacity:0;transform:translateY(12px)}
-        }
-
-        /* Reveal animations */
-        .reveal{
-            opacity:0;
-            transform:translateY(24px);
-            transition:opacity .6s ease-out,transform .6s ease-out
-        }
-        .reveal.visible{
-            opacity:1;
-            transform:translateY(0)
-        }
-        @media(prefers-reduced-motion:reduce){
-            .reveal{opacity:1;transform:none}
-        }
-
-        /* Footer */
-        footer{
-            border-top:1px solid var(--border);
-            padding:32px 0;
-            text-align:center;
-            color:var(--text-muted);
-            font-size:.8125rem
-        }
-        footer a{color:var(--text-muted)}
-        footer a:hover{color:var(--text)}
-    </style>
+@media (max-width:1020px){
+  .hero-grid{grid-template-columns:1fr;gap:38px}
+  .trace{max-width:620px}
+  .section-head,.split,.install-grid,.enterprise{grid-template-columns:1fr}
+  .section-head{gap:16px}
+  .proof-grid{grid-template-columns:1fr 1fr}
+  .proof-item:nth-child(2){border-right:0}
+  .proof-item:nth-child(-n+2){border-bottom:1px solid var(--line)}
+  .flow{grid-template-columns:1fr 1fr}
+  .flow-node{border-bottom:1px solid var(--line)}
+  .flow-node:nth-child(2n){border-right:0}
+  .flow-node:last-child{border-bottom:0}
+  .arch-notes{grid-template-columns:1fr}
+  .arch-notes div{border-right:0;border-bottom:1px solid var(--line)}
+  .trust-grid{grid-template-columns:1fr 1fr}
+  .demo-grid{grid-template-columns:1fr}
+  .demo-nav{grid-template-columns:1fr 1fr;border-left:1px solid var(--line);border-top:0}
+  .demo-nav button{padding:14px;border-right:1px solid var(--line)}
+  .demo-nav button:nth-child(2n){border-right:0}
+}
+@media (max-width:900px){
+  .nav{display:none}
+  .menu-btn{display:grid}
+}
+@media (max-width:760px){
+  .site-header .wrap{gap:12px}
+  .header-tools{margin-left:auto}
+  .hero{padding-top:42px}
+  .hero h1{font-size:clamp(2.5rem,11.2vw,4.2rem);line-height:1.04;letter-spacing:-.045em}
+  .hero-facts{gap:10px 18px}
+  .proof-item{padding:18px 0}
+  .proof-item .v{font-size:1.08rem}
+  .cases{grid-template-columns:1fr}
+  .case{min-height:auto}
+  .demo-nav{grid-template-columns:1fr}
+  .demo-nav button{border-right:0}
+  .trust-grid{grid-template-columns:1fr 1fr}
+  .enterprise .lanes{grid-template-columns:1fr}
+  .footer-top{display:grid;gap:26px}
+  .section{padding:64px 0}
+  .flow{grid-template-columns:1fr}
+  .flow-node{border-right:0}
+  .tablist{flex-wrap:wrap}
+  .tablist button{flex:1 0 50%;padding:12px 10px;font-size:.66rem;border-bottom:1px solid var(--line)}
+  .tablist button:nth-child(2n){border-right:0}
+  .tablist button[aria-selected="true"]::after{display:none}
+  .tablist button[aria-selected="true"]{background:var(--accent-soft);color:var(--ink)}
+  .tab-panel{padding:18px}
+}
+@media (max-width:760px){
+  .table-scroll{overflow:visible}
+  table{min-width:0;width:100%;display:block}
+  thead{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  tbody,tr{display:block}
+  tr{padding:12px 0;border-bottom:1px solid var(--line)}
+  td{border:0;padding:0 12px 0 0;display:inline-block;font-size:.82rem}
+  td:first-child{display:block;font-weight:600;margin-bottom:3px}
+  td:nth-child(2)::before{content:"Pullrun · ";font-family:var(--mono);font-size:.62rem;color:var(--faint);text-transform:uppercase;letter-spacing:.04em}
+  td:nth-child(3)::before{content:"Docker · ";font-family:var(--mono);font-size:.62rem;color:var(--faint);text-transform:uppercase;letter-spacing:.04em}
+  td:nth-child(4){display:block;padding-top:3px;font-size:.72rem}
+  td:nth-child(4)::before{content:"Context · ";font-family:var(--mono);font-size:.62rem;color:var(--faint);text-transform:uppercase;letter-spacing:.04em}
+  tr:hover td{background:transparent}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+<noscript><style>[role="tabpanel"][hidden]{display:block!important}.tablist,.demo-nav{display:none!important}</style></noscript>
 </head>
 <body>
-
-    <a href="#main-content" class="skip-link" style="position:absolute;top:-999px;left:-999px;z-index:999;background:var(--accent);color:#fff;padding:12px 24px;border-radius:0 0 8px 0;font-weight:600;text-decoration:none">&nbsp;Skip to content&nbsp;</a>
-    <script>
-      document.querySelector('.skip-link')?.addEventListener('focus',function(){this.style.top='0';this.style.left='0'});
-      document.querySelector('.skip-link')?.addEventListener('blur',function(){this.style.top='-999px';this.style.left='-999px'});
-    </script>
-    <div id="toast"></div>
-    <div id="kbd-hint" onclick="showKbdModal()" role="button" tabindex="0" aria-label="Keyboard shortcuts">? keys</div>
-
-    <div id="kbd-modal">
-        <div class="box">
-            <h3>Keyboard Shortcuts</h3>
-            <table>
-                <tr><td>j / k</td><td>Scroll down / up by section</td></tr>
-                <tr><td>g / G</td><td>Go to top / bottom</td></tr>
-                <tr><td>1–9</td><td>Jump to section</td></tr>
-                <tr><td>t</td><td>Toggle dark/light mode</td></tr>
-                <tr><td>?</td><td>Toggle this modal</td></tr>
-            </table>
-            <div class="close" onclick="hideKbdModal()">Press <code>?</code> or click to close</div>
-        </div>
-    </div>
-
-    <nav>
-        <div class="container">
-            <a href="#" class="logo logo-dark">
-                <picture>
-                    <source srcset="/logo-nav.webp" type="image/webp">
-                    <img src="/logo-nav.png" alt="Pullrun" width="112" height="56" fetchpriority="high">
-                </picture>
-            </a>
-            <a href="#" class="logo logo-light">
-                <picture>
-                    <source srcset="/logo-nav-light.v2.webp" type="image/webp">
-                    <img src="/logo-nav-light.v2.png" alt="Pullrun" width="112" height="56" loading="lazy">
-                </picture>
-            </a>
-            <div class="links">
-                <a href="#features">Features</a>
-                <a href="#architecture">Architecture</a>
-                <a href="#demo">Quick Start</a>
-                <a href="#comparison">Benchmarks</a>
-                <a href="#ecosystem">Ecosystem</a>
-                <a href="#enterprise">Enterprise</a>
-                <a href="#install" class="nav-cta">⚡ Install</a>
-            </div>
-            <button class="theme-toggle nav-theme-toggle" onclick="toggleTheme()" aria-label="Toggle theme" title="Toggle theme (t)">🌓</button>
-        </div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Pullrun home">
+      <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+      <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="#architecture">Architecture</a>
+      <a href="#use-cases">Use cases</a>
+      <a href="#demo">Terminal</a>
+      <a href="#benchmarks">Benchmarks</a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs</a>
+      <a href="#enterprise">Enterprise</a>
+      <a class="nav-cta" href="#install">Install <span class="arrow">↘</span></a>
     </nav>
-
-    <div class="mobile-nav">
-        <a href="#features"><span>🗺️</span>Features</a>
-        <a href="#architecture"><span>🏗️</span>Architecture</a>
-        <a href="#demo"><span>⚡</span>Quick Start</a>
-        <a href="#comparison"><span>📊</span>Benchmarks</a>
-        <a href="#install"><span>📦</span>Install</a>
+    <div class="header-tools">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">◐</button>
+      <button class="icon-btn menu-btn" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">☰</button>
     </div>
+  </div>
+  <div class="mobile-menu" id="mobile-menu">
+    <div class="wrap">
+      <a href="#architecture">Architecture <span class="arrow">↘</span></a>
+      <a href="#use-cases">Use cases <span class="arrow">↘</span></a>
+      <a href="#demo">Terminal <span class="arrow">↘</span></a>
+      <a href="#benchmarks">Benchmarks <span class="arrow">↘</span></a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs <span class="arrow">↗</span></a>
+      <a href="#enterprise">Enterprise <span class="arrow">↘</span></a>
+      <a href="#install">Install <span class="arrow">↘</span></a>
+    </div>
+  </div>
+</header>
 
-    <main id="main-content">
-    <section class="hero">
-        <div class="container">
-            <div class="inner">
-                <div class="left">
-                    <h1>Every agent task. <span class="tagline">Its own sandbox. ~150 ms from memory.</span></h1>
-                    <p class="sub">Pullrun is the <strong>AI agent sandbox runtime</strong>. The same OCI image boots as a microVM, container, Apple Silicon VM, or a <strong>sandbox group</strong> — with native <strong>MCP</strong> for opencode, Claude Code, and Cursor. <strong>No daemon. No overlayfs in the image store.</strong></p>
-                    <div class="tags">
-                        <span class="tag">🤖 Agent Sandboxes</span>
-                        <span class="tag">🔥 MicroVM per task</span>
-                        <span class="tag">🔌 MCP Native</span>
-                        <span class="tag">🧬 DAG Store</span>
-                        <span class="tag">🌐 P2P Sync</span>
-                        <span class="tag">👥 Sandbox Groups</span>
-                        <span class="tag" style="background:rgba(74,222,128,.12);color:var(--green);border-color:rgba(74,222,128,.25)">✨ v0.11.3 — snapshot page sharing + VM egress</span>
-                    </div>
-                    <div class="buttons">
-                        <a href="#install" class="btn btn-primary" onclick="track('hero_cta_click')">⚡ Install Now</a>
-                        <a href="https://github.com/pullrun/pullrun" class="btn btn-secondary" onclick="track('hero_github_click')">GitHub →</a>
-                    </div>
-                </div>
-                <div class="right diagram-wrapper">
-                    <svg viewBox="0 0 400 430" fill="none" xmlns="http://www.w3.org/2000/svg" id="arch-diagram">
-                        <defs>
-                            <linearGradient id="pg" x1="0" y1="0" x2="1" y2="1">
-                                <stop offset="0%" stop-color="#7c5cfc"/>
-                                <stop offset="100%" stop-color="#60a5fa"/>
-                            </linearGradient>
-                            <linearGradient id="pg2" x1="0" y1="0" x2="0" y2="1">
-                                <stop offset="0%" stop-color="#7c5cfc" stop-opacity=".12"/>
-                                <stop offset="100%" stop-color="#7c5cfc" stop-opacity=".04"/>
-                            </linearGradient>
-                            <filter id="glow">
-                                <feGaussianBlur stdDeviation="3" result="blur"/>
-                                <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
-                            </filter>
-                        </defs>
-
-                        <g class="diagram-node" data-tip="OCI-compatible images pulled from any registry">
-                            <rect x="100" y="10" width="200" height="52" rx="10" fill="url(#pg2)" stroke="rgba(124,92,252,.35)" stroke-width="1.5"/>
-                            <text x="200" y="42" text-anchor="middle" fill="var(--text)" font-family="'JetBrains Mono',monospace" font-size="14" font-weight="600" opacity=".9">OCI IMAGE</text>
-                        </g>
-
-                        <g class="anim-arrow">
-                            <line x1="200" y1="62" x2="200" y2="84" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 4" opacity=".4"/>
-                            <polygon points="196,80 200,88 204,80" fill="var(--accent)" opacity=".6"/>
-                        </g>
-
-                        <g class="diagram-node anim-logo" data-tip="Content-addressed DAG store with zero-copy mmap reads">
-                            <image class="logo-dark" href="/logo-svg.png" x="40" y="90" width="320" height="70" preserveAspectRatio="xMidYMid meet"/>
-                            <image class="logo-light" href="/logo-svg-light.v2.png" x="40" y="90" width="320" height="70" preserveAspectRatio="xMidYMid meet"/>
-                        </g>
-
-                        <g class="anim-branches">
-                            <line x1="160" y1="165" x2="80" y2="193" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 4" opacity=".25"/>
-                            <line x1="200" y1="165" x2="200" y2="193" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 4" opacity=".25"/>
-                            <line x1="240" y1="165" x2="320" y2="193" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 4" opacity=".25"/>
-                        </g>
-
-                        <g class="diagram-node anim-platform" data-tip="Linux containers via runc">
-                            <rect x="20" y="196" width="120" height="36" rx="8" fill="rgba(124,92,252,.08)" stroke="rgba(124,92,252,.2)" stroke-width="1"/>
-                            <text x="80" y="219" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="13" font-weight="500" opacity=".9">🐧 Linux</text>
-                        </g>
-                        <g class="diagram-node anim-platform" data-tip="Apple Silicon VM via Virtualization.framework">
-                            <rect x="140" y="196" width="120" height="36" rx="8" fill="rgba(124,92,252,.08)" stroke="rgba(124,92,252,.2)" stroke-width="1"/>
-                            <text x="200" y="219" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="13" font-weight="500" opacity=".9">⌘ macOS</text>
-                        </g>
-                        <g class="diagram-node anim-platform" data-tip="Windows WSL2 + Firecracker support">
-                            <rect x="260" y="196" width="120" height="36" rx="8" fill="rgba(124,92,252,.08)" stroke="rgba(124,92,252,.2)" stroke-width="1"/>
-                            <text x="320" y="219" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="13" font-weight="500" opacity=".9">⊞ Windows</text>
-                        </g>
-
-                        <g class="anim-arrows2">
-                            <line x1="80" y1="232" x2="80" y2="268" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 4" opacity=".2"/>
-                            <polygon points="76,265 80,273 84,265" fill="var(--accent)" opacity=".4"/>
-                            <line x1="200" y1="232" x2="200" y2="268" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 4" opacity=".2"/>
-                            <polygon points="196,265 200,273 204,265" fill="var(--accent)" opacity=".4"/>
-                            <line x1="320" y1="232" x2="320" y2="268" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="4 4" opacity=".2"/>
-                            <polygon points="316,265 320,273 324,265" fill="var(--accent)" opacity=".4"/>
-                        </g>
-
-                        <g class="diagram-node anim-backend" data-tip="Isolated runc containers">
-                            <rect x="10" y="276" width="140" height="42" rx="8" fill="rgba(96,165,250,.1)" stroke="rgba(96,165,250,.25)" stroke-width="1.2"/>
-                            <text x="80" y="302" text-anchor="middle" fill="var(--blue)" font-family="Inter,sans-serif" font-size="14" font-weight="600" opacity=".9">Container</text>
-                        </g>
-                        <g class="anim-backend">
-                            <rect x="170" y="276" width="60" height="42" rx="8" fill="rgba(124,92,252,.08)" stroke="rgba(124,92,252,.2)" stroke-width="1"/>
-                            <text x="200" y="302" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="12" opacity=".6">or</text>
-                        </g>
-                        <g class="diagram-node anim-backend" data-tip="Firecracker microVMs with per-VM kernel">
-                            <rect x="250" y="276" width="140" height="42" rx="8" fill="rgba(251,191,36,.1)" stroke="rgba(251,191,36,.25)" stroke-width="1.2"/>
-                            <text x="320" y="302" text-anchor="middle" fill="var(--orange)" font-family="Inter,sans-serif" font-size="14" font-weight="600" opacity=".9">VM</text>
-                        </g>
-
-                        <text x="200" y="355" text-anchor="middle" fill="var(--text-muted)" font-family="Inter,sans-serif" font-size="11" letter-spacing="2" text-transform="uppercase" opacity=".5">One image · Any sandbox</text>
-                        <line x1="40" y1="373" x2="360" y2="373" stroke="var(--accent)" stroke-width="1" opacity=".1"/>
-
-                        <text x="80" y="400" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="22" font-weight="800" opacity=".9">14 MB</text>
-                        <text x="80" y="416" text-anchor="middle" fill="var(--text-muted)" font-family="Inter,sans-serif" font-size="10" letter-spacing="1" opacity=".6">BINARY</text>
-                        <text x="200" y="400" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="22" font-weight="800" opacity=".9">~150 ms</text>
-                        <text x="200" y="416" text-anchor="middle" fill="var(--text-muted)" font-family="Inter,sans-serif" font-size="10" letter-spacing="1" opacity=".6">SANDBOX BOOT</text>
-                        <text x="320" y="400" text-anchor="middle" fill="var(--text)" font-family="Inter,sans-serif" font-size="22" font-weight="800" opacity=".9">0</text>
-                        <text x="320" y="416" text-anchor="middle" fill="var(--text-muted)" font-family="Inter,sans-serif" font-size="10" letter-spacing="1" opacity=".6">DAEMON TAX</text>
-
-                        <circle cx="200" cy="125" r="4" fill="#7c5cfc" opacity=".6">
-                            <animate attributeName="r" values="4;9;4" dur="2s" repeatCount="indefinite"/>
-                            <animate attributeName="opacity" values=".6;0;.6" dur="2s" repeatCount="indefinite"/>
-                        </circle>
-                    </svg>
-                    <div class="diagram-tooltip" id="diagram-tip"></div>
-                </div>
-            </div>
+<main id="main">
+  <section class="hero" id="runtime">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">v0.11.3 · AI agent sandbox runtime</p>
+        <h1>One runtime.<br><em>Every agent task.</em><br>Isolated by default.</h1>
+        <p class="lede">Pullrun boots <strong>any OCI image</strong> as a container, Firecracker microVM, or Apple Silicon VM. Same image, same API, <strong>no daemon</strong> — and ~150 ms when you restore from memory.</p>
+        <div class="actions">
+          <a class="btn btn-primary" href="#install">Install Pullrun <span class="arrow">↘</span></a>
+          <a class="btn btn-secondary" href="#architecture">Explore architecture <span class="arrow">↘</span></a>
         </div>
-    </section>
-
-    <!-- trust bar disabled for now -->
-
-
-    <section id="problem">
-        <div class="container">
-            <span class="section-label">The Problem</span>
-            <h2>Agents need to run code — nothing runs it safely, fast, and cheap</h2>
-            <p>AI agents churn through executions by the thousands. Host exec is unisolated. Docker gives you slow ~800 ms starts and a full image copy per task. VMs give isolation but heavyweight tooling built for servers, not tasks. And none of it hands your agent a control plane it understands.</p>
-            <div class="problem-grid">
-                <div class="problem-card highlighted">
-                    <div class="icon">🤖</div>
-                    <h3>Agent sandboxes today</h3>
-                    <p>Unisolated host exec (dangerous), slow per-task containers that duplicate the image every time, or heavy VM tooling with its own image format. No cross-turn state, no fleet-wide storage sharing.</p>
-                </div>
-                <div class="problem-card">
-                    <div class="icon">🐳</div>
-                    <h3>Docker</h3>
-                    <p>Great developer UX, but requires a daemon, doesn't support VMs natively, and doesn't integrate with Kubernetes CRI without containerd.</p>
-                </div>
-                <div class="problem-card">
-                    <div class="icon">☸️</div>
-                    <h3>Kubernetes (CRI-O / containerd)</h3>
-                    <p>Production-grade, but no local dev workflow, no VM execution, no AI agent interface — you need 4 different tools to cover dev + prod + VMs + agents.</p>
-                </div>
-                <div class="problem-card">
-                    <div class="icon">🖥️</div>
-                    <h3>Firecracker / Kata</h3>
-                    <p>Strong VM isolation, but require separate VM image tooling and don't speak OCI natively without containerd shims.</p>
-                </div>
-            </div>
+        <ul class="hero-facts">
+          <li><strong>~150 ms</strong> memory restore</li>
+          <li><strong>200–500 ms</strong> cold boot</li>
+          <li><strong>97.6%</strong> page sharing</li>
+          <li><strong>50/50</strong> CRI conformance</li>
+        </ul>
+        <p class="hero-note">Measured on our Linux KVM and Apple Silicon hosts. <a href="#benchmarks" style="color:var(--accent);text-decoration:underline;text-underline-offset:3px">Methodology</a>.</p>
+      </div>
+      <aside class="trace" aria-label="Representative Pullrun execution trace">
+        <div class="trace-bar"><i></i><i></i><i></i><span>runtime trace</span></div>
+        <div class="trace-body">
+          <div class="trace-line"><span class="n">01</span><span><span class="trace-cmd">resolve</span> alpine:3.18</span><span class="ok">7 layers</span></div>
+          <div class="trace-line"><span class="n">02</span><span><span class="trace-cmd">materialize</span> rootfs</span><span class="ok">reflink</span></div>
+          <div class="trace-line"><span class="n">03</span><span><span class="trace-cmd">boot</span> firecracker</span><span class="ok">418 ms</span></div>
+          <div class="trace-line"><span class="n">04</span><span><span class="trace-cmd">attach</span> mcp · exec</span><span class="ok">ready</span></div>
+          <div class="trace-line dim"><span class="n">05</span><span>snapshot available</span><span class="ok">RAM + disk</span></div>
         </div>
-    </section>
+        <div class="trace-foot"><span>same OCI image</span><b>container · vm · apple vm</b></div>
+      </aside>
+    </div>
+  </section>
 
-    <section id="features">
-        <div class="container">
-            <span class="section-label">Features</span>
-            <h2>Built for agent workloads, sized for fleets</h2>
-            <p>Fast, isolated, cheap sandboxes — with storage that makes the N-th sandbox essentially free. Image management, security policies, secrets, CRI, Compose, and MCP — all in one binary, not a stack of separate daemons.</p>
-            <div class="features-grid">
-                <div class="feature-card featured">
-                    <div class="icon">🤖</div>
-                    <h3>AI Agent Sandboxes</h3>
-                    <p>MicroVM per task — 200–500 ms cold, kernel-level isolation for untrusted agent code, and state that survives: <code>commit</code> for filesystems plus encrypted memory snapshots (~150 ms restore) with 64 KiB page dedup, GC, and fork. Native MCP server included.</p>
-                </div>
-                <div class="feature-card featured">
-                    <div class="icon">👥</div>
-                    <h3>Sandbox Groups</h3>
-                    <p>One VM, many concurrent sandboxes. Each gets a private tmpfs overlay over the read-only image base; all share the guest kernel and page cache. Measured: 10 sandboxes in ~185 ms, image cache warmed once.</p>
-                </div>
-                <div class="feature-card featured">
-                    <div class="icon">🧬</div>
-                    <h3>Content-Addressed DAG Store</h3>
-                    <p>Zero-copy reads via rkyv + mmap. Layers stored once by content hash; per-task VMs share physical blocks through reflink clones, and group sandboxes share one read-only base plus the guest page cache (measured in docs/GROUPS.md). Mark-and-sweep GC reclaims unreachable blobs. No overlayfs in the store.</p>
-                </div>
-                <div class="feature-card featured">
-                    <div class="icon">🔄</div>
-                    <h3>Universal OCI Execution</h3>
-                    <p>Same image → runc container, Firecracker microVM, or Apple Silicon VM. No separate VM image build step. The OCI manifest <em>is</em> the rootfs.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">☸️</div>
-                    <h3>Kubernetes CRI</h3>
-                    <p>CRI shim with RuntimeClass support (<code>pullrun-container</code> / <code>pullrun-vm</code>), exec, attach, port-forward, TTY, and CRI v1 conformance (50/50). Container events are not yet implemented.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🐳</div>
-                    <h3>Docker Compose</h3>
-                    <p>Full Compose-compatible workflow: <code>up</code>, <code>down</code>, <code>logs</code>, <code>ps</code>, <code>build</code> — parse standard <code>docker-compose.yml</code>, zero changes.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🔐</div>
-                    <h3>Policy Engine</h3>
-                    <p>ed25519 image signatures (Pullrun-defined payload; no Sigstore/Rekor dependency), SBOM evaluation, seccomp profiles, read-only rootfs — gate workloads before they run. Defense-in-depth as code.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🔌</div>
-                    <h3>MCP Server</h3>
-                    <p>Native Model Context Protocol — 15 tools (run, exec, logs, build, push…) over stdio or SSE. opencode, Claude Code, and Cursor pull images, boot sandboxes, and inspect state through natural language.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">📦</div>
-                    <h3>Encrypted Secrets</h3>
-                    <p>AES-256-GCM at rest, decrypted into workload tmpfs at runtime. <code>pullrun secret create/get/ls</code> — data stays encrypted on disk.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🌐</div>
-                    <h3>P2P Image Distribution</h3>
-                    <p>Nodes share image blocks peer-to-peer via gRPC and Bloom filters. One pull from registry; the rest delta-sync from each other at LAN speed.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">⌘</div>
-                    <h3>Apple Silicon Native</h3>
-                    <p>Native macOS VM backend via Virtualization.framework — boots Linux VMs on Apple Silicon with full isolation. No Docker Desktop, no Linux VM needed.</p>
-                </div>
-            </div>
+  <section class="proof" aria-label="Verified performance">
+    <div class="wrap proof-grid">
+      <div class="proof-item"><div class="v">200–500 ms</div><div class="l">Cold sandbox boot</div><div class="s">Firecracker / container</div></div>
+      <div class="proof-item"><div class="v">~150 ms</div><div class="l">Memory restore</div><div class="s">snapshot resume</div></div>
+      <div class="proof-item"><div class="v">97.6%</div><div class="l">Page sharing</div><div class="s">second 512 MiB snapshot</div></div>
+      <div class="proof-item"><div class="v">50/50</div><div class="l">CRI conformance</div><div class="s">Kubernetes 1.37</div></div>
+    </div>
+  </section>
+
+  <section class="section" id="why">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="kicker"><span class="num">00</span> The gap</p><h2>Agents need to run code. Safely, fast, cheaply.</h2></div>
+        <p class="lede">Docker gives you containers; it does not give you a per-task isolation boundary, a memory snapshot, and a policy gate. Pullrun does.</p>
+      </div>
+      <div class="split">
+        <div class="stack">
+          <div class="row"><span class="n">01</span><div><h3>Isolation without a second stack</h3><p>Containers share the host kernel. Firecracker microVMs do not. Pullrun runs both from the same OCI image — no separate VM image build step.</p></div></div>
+          <div class="row"><span class="n">02</span><div><h3>State, not just files</h3><p><code>commit</code> captures the filesystem. Memory snapshots capture the running guest — encrypted, deduplicated, and restorable in ~150 ms.</p></div></div>
+          <div class="row"><span class="n">03</span><div><h3>Storage that does not multiply</h3><p>Every layer is content-addressed once. Reflinks share blocks, P2P moves deltas, and 64 KiB pages make the N-th snapshot cheap.</p></div></div>
         </div>
-    </section>
-
-    <section id="architecture">
-        <div class="container">
-            <span class="section-label">Architecture</span>
-            <h2>How it all fits together</h2>
-            <p>Not a collection of tools — a single runtime platform where OCI is the universal abstraction for every execution model.</p>
-            <div class="arch-layers">
-                <div class="arch-layer top">
-                    <div class="arch-label">Execution Targets</div>
-                    <div class="arch-grid">
-                        <span class="arch-pill">Container</span>
-                        <span class="arch-pill">Firecracker VM</span>
-                        <span class="arch-pill">Apple VM</span>
-                        <span class="arch-pill">Kubernetes</span>
-                        <span class="arch-pill">AI Agent</span>
-                    </div>
-                </div>
-                <div class="arch-arrow">▼</div>
-                <div class="arch-layer middle">
-                    <div class="arch-label">Pullrun Runtime</div>
-                    <div class="arch-subtext">Executor Router · gRPC API · Workload Manager · Event Bus</div>
-                </div>
-                <div class="arch-arrow">▼</div>
-                <div class="arch-layer bottom">
-                    <div class="arch-label">Shared Platform Services</div>
-                    <div class="arch-grid">
-                        <span class="arch-pill sm">DAG Store</span>
-                        <span class="arch-pill sm">P2P Sync</span>
-                        <span class="arch-pill sm">Policy Engine</span>
-                        <span class="arch-pill sm">Secrets</span>
-                        <span class="arch-pill sm">CRI Shim</span>
-                        <span class="arch-pill sm">MCP Server</span>
-                    </div>
-                </div>
-            </div>
-            <p class="arch-note">Every target uses the same OCI image. Pullrun handles storage, security, distribution, and orchestration — so you don't need a different runtime for each workload type.</p>
+        <div>
+          <div class="code-wrap"><div class="code"><span class="prompt">$</span> pullrun run python:3.12 --backend vm \
+    --cmd python --cmd /app/agent.py
+<span class="o">✓</span> booted vm-7f2a in 418 ms
+<span class="o">✓</span> MCP server attached · 15 tools</div><button class="copy" data-copy="#why .code" type="button">Copy</button></div>
+          <p class="note" style="margin-top:16px">The same command works with <code>--backend container</code>. The image is the contract; the executor is a choice.</p>
         </div>
-    </section>
+      </div>
+    </div>
+  </section>
 
-    <section id="scroll-stats">
-        <div class="container">
-            <span class="section-label">By the Numbers</span>
-            <h2>Performance that speaks for itself</h2>
-            <p>Every millisecond matters. Pullrun is architected for speed from the ground up.</p>
-            <div class="stats-grid">
-                <div class="stat-item">
-                    <div class="num" data-target="12" data-suffix=" MB">0</div>
-                    <div class="label">Binary Size</div>
-                    <div class="sub">Single static binary</div>
-                </div>
-                <div class="stat-item">
-                    <div class="num" data-target="400" data-suffix=" ms">0</div>
-                    <div class="label">Sandbox Boot</div>
-                    <div class="sub">Firecracker microVM cold start</div>
-                </div>
-                <div class="stat-item">
-                    <div class="num" data-target="160" data-suffix=" ms">0</div>
-                    <div class="label">Apple VM Boot</div>
-                    <div class="sub">Hypervisor.framework</div>
-                </div>
-                <div class="stat-item">
-                    <div class="num" data-target="0" data-suffix="">0</div>
-                    <div class="label">Daemon Tax</div>
-                    <div class="sub">No central daemon</div>
-                </div>
-            </div>
+  <section class="section" id="architecture">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="kicker"><span class="num">01</span> Architecture</p><h2>One image. A deliberate path to execution.</h2></div>
+        <p class="lede">Pullrun is a single runtime with four moving parts: image store, executor router, isolation layer, and policy/egress. Follow the path that matters to you.</p>
+      </div>
+      <div class="arch-shell" data-tabs data-flow-group>
+        <div class="flow" aria-hidden="true">
+          <div class="flow-node" data-node="boot distribution"><div class="fn">01 / SOURCE</div><div class="ft">OCI image</div><div class="fd">manifest + layers</div></div>
+          <div class="flow-node" data-node="boot snapshot distribution"><div class="fn">02 / STORE</div><div class="ft">DAG content store</div><div class="fd">content hash, reflink</div></div>
+          <div class="flow-node" data-node="boot snapshot"><div class="fn">03 / EXECUTE</div><div class="ft">Executor router</div><div class="fd">runc · Firecracker · Apple</div></div>
+          <div class="flow-node" data-node="egress"><div class="fn">04 / CONTROL</div><div class="ft">Policy + egress</div><div class="fd">nftables · credentials</div></div>
+          <div class="flow-node" data-node="egress"><div class="fn">05 / ATTACH</div><div class="ft">API · MCP · CRI</div><div class="fd">one control plane</div></div>
         </div>
-    </section>
-
-    <section id="demo">
-        <div class="container">
-            <div>
-                <span class="section-label">Quick Start</span>
-                <h2>Give it a spin in the terminal</h2>
-                <p>Boot a sandbox in 30 seconds — the same image runs as a container, VM, or agent task.</p>
-                <p style="color:var(--text-muted);font-size:.875rem;margin-top:8px">Type <code style="color:var(--accent)">help</code> for available commands in the terminal.</p>
-            </div>
-            <div class="terminal" id="terminal">
-                <div class="terminal-bar">
-                    <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-                    <span class="title">pullrun</span>
-                    <button class="terminal-copy-btn" onclick="copyTerminal()" style="margin-left:auto">📋 Copy</button>
-                </div>
-                <div class="terminal-body" id="terminal-body">
-                    <div class="terminal-line"><span class="cm"># Welcome to Pullrun! Type a command or press Enter to replay demo.</span></div>
-                    <div class="terminal-line"><span class="prompt">$ </span><span class="fn">pullrun</span> --help</div>
-                    <div class="terminal-line"><span class="output">The AI agent sandbox runtime — 200–500 ms microVMs, ~150 ms memory restore.</span></div>
-                    <div class="terminal-line" id="terminal-output"></div>
-                    <div class="terminal-input-line" id="terminal-input-line">
-                        <span class="prompt">$</span>
-                        <input type="text" class="terminal-input" id="terminal-input" autocomplete="off" spellcheck="false" placeholder="Type a command...">
-                    </div>
-                </div>
-            </div>
+        <div class="tabs">
+          <div class="tablist" role="tablist" aria-label="Execution paths">
+            <button role="tab" id="tab-boot" aria-controls="panel-boot" aria-selected="true" data-flow="boot">Boot path</button>
+            <button role="tab" id="tab-snapshot" aria-controls="panel-snapshot" aria-selected="false" tabindex="-1" data-flow="snapshot">Snapshot &amp; fork</button>
+            <button role="tab" id="tab-egress" aria-controls="panel-egress" aria-selected="false" tabindex="-1" data-flow="egress">Egress &amp; credentials</button>
+            <button role="tab" id="tab-distribution" aria-controls="panel-distribution" aria-selected="false" tabindex="-1" data-flow="distribution">Distribution</button>
+          </div>
+          <div class="tab-panel" role="tabpanel" id="panel-boot" aria-labelledby="tab-boot">
+            <h3>From registry to running task</h3>
+            <p>Pullrun resolves the OCI manifest, stores layers once by content hash, clones a rootfs with reflink, then boots the selected executor. No daemon sits between the CLI and the kernel.</p>
+            <div class="code-wrap" style="margin-top:16px"><div class="code"><span class="prompt">$</span> pullrun run alpine:3.18 --backend vm --cmd echo hi
+<span class="o">✓</span> pulled 7 layers · 7.05 MB
+<span class="o">✓</span> vm-7f2a ready in 418 ms
+hi</div><button class="copy" data-copy="#panel-boot .code" type="button">Copy</button></div>
+          </div>
+          <div class="tab-panel" role="tabpanel" id="panel-snapshot" aria-labelledby="tab-snapshot" hidden>
+            <h3>Suspend the process, not the task</h3>
+            <p>Memory, device state, and rootfs are captured as AES-256-GCM artifacts. Guest memory is cut into 64 KiB content-addressed pages, so unchanged pages are stored once.</p>
+            <div class="chips"><span class="chip">8192 logical pages</span><span class="chip">441 stored</span><span class="chip">27.6 MiB</span><span class="chip">142–483 ms fork</span></div>
+            <div class="code-wrap" style="margin-top:16px"><div class="code"><span class="prompt">$</span> pullrun snapshot create analyst
+<span class="o">✓</span> snap-18eacd — 8192 pages, 194 new
+<span class="prompt">$</span> pullrun snapshot restore --fork snap-18eacd
+<span class="o">✓</span> restored in 153 ms · isolated tap</div><button class="copy" data-copy="#panel-snapshot .code" type="button">Copy</button></div>
+          </div>
+          <div class="tab-panel" role="tabpanel" id="panel-egress" aria-labelledby="tab-egress" hidden>
+            <h3>Default deny, then prove the caller</h3>
+            <p>VM and rootful container egress is installed as an nftables policy: allow DNS and explicit rules, drop the rest, and record denied flows. The credential proxy adds headers host-side, so secrets never enter the guest.</p>
+            <p class="note">Guest HTTPS through the proxy and rootless enforcement are still open issues; we document them rather than hide them.</p>
+            <div class="code-wrap" style="margin-top:16px"><div class="code"><span class="prompt">$</span> pullrun run alpine:3.18 --backend vm --egress-deny \
+    --allow-outbound tcp:api.example.com:443
+<span class="o">✓</span> egress policy installed in guest netns</div><button class="copy" data-copy="#panel-egress .code" type="button">Copy</button></div>
+          </div>
+          <div class="tab-panel" role="tabpanel" id="panel-distribution" aria-labelledby="tab-distribution" hidden>
+            <h3>Pull once, move bytes once</h3>
+            <p>Layers live in a content-addressed DAG. Reflinks share blocks locally; P2P sync uses gRPC and Bloom filters to move only missing blocks between nodes. One registry pull can seed a fleet.</p>
+            <div class="chips"><span class="chip">content-addressed</span><span class="chip">reflink</span><span class="chip">gRPC + Bloom</span><span class="chip">offline registries</span></div>
+            <div class="code-wrap" style="margin-top:16px"><div class="code"><span class="prompt">$</span> pullrun pull alpine:3.18
+<span class="o">✓</span> 7 layers stored once
+<span class="prompt">$</span> pullrun p2p sync
+<span class="o">✓</span> serving 7 blocks to 3 peers</div><button class="copy" data-copy="#panel-distribution .code" type="button">Copy</button></div>
+          </div>
         </div>
-    </section>
-
-    <section id="why">
-        <div class="container">
-            <span class="section-label">Why Pullrun?</span>
-            <h2>Built different from the ground up</h2>
-            <p>No overlayfs in the image store. No daemon tax. No separate VM images. A platform, not just a runtime.</p>
-            <div class="why-grid">
-                <div class="why-card"><div class="big">~150 ms</div><div class="label">Memory restore</div><div class="sub">Cold boots 200–500 ms; fork restores 142–483 ms</div></div>
-                <div class="why-card"><div class="big">1</div><div class="label">Image per fleet</div><div class="sub">Base stored once; reflink clones share blocks</div></div>
-                <div class="why-card"><div class="big">🛡️</div><div class="label">MicroVM isolation</div><div class="sub">Kernel-per-task for untrusted agent code</div></div>
-                <div class="why-card"><div class="big">🔌</div><div class="label">MCP native</div><div class="sub">opencode, Claude Code, Cursor drive it</div></div>
-                <div class="why-card"><div class="big">💾</div><div class="label">State that survives</div><div class="sub">Filesystem commits + encrypted memory snapshots, page dedup, fork</div></div>
-                <div class="why-card"><div class="big">0</div><div class="label">Daemon tax</div><div class="sub">Rootless, no sudo, no dockerd</div></div>
-            </div>
+        <div class="arch-notes">
+          <div><b>01 / STORAGE</b>No overlayfs in the image store. Content-addressed layers, reflink clones, mark-and-sweep GC.</div>
+          <div><b>02 / ISOLATION</b>Kernel-per-task microVMs, namespaced containers, or concurrent sandbox groups (macOS). The same OCI image is the contract.</div>
+          <div><b>03 / CONTROL</b>CLI, gRPC, MCP, CRI, and Python/TypeScript SDKs share one workload model. AES-256-GCM secrets and policy stay host-side.</div>
         </div>
-    </section>
+      </div>
+    </div>
+  </section>
 
-    <section id="comparison">
-        <div class="container">
-            <span class="section-label">Benchmarks</span>
-            <h2>Pullrun vs Docker</h2>
-            <p>Same OCI images. Radically different architecture. <a href="#ecosystem" style="color:var(--text-muted)">See also: ecosystem positioning →</a></p>
-            <div class="benchmark-bar">
-                <button class="btn btn-ghost" id="bench-btn" onclick="runBenchmark()">▶ Run Benchmark</button>
-                <button class="btn btn-ghost" id="bench-toggle" onclick="toggleBenchMode()" style="display:none">Mode: First Pull</button>
-            </div>
-            <div class="table-wrap">
-                <table id="bench-table">
-                    <thead><tr><th>Metric</th><th class="center">Pullrun</th><th class="center">Docker</th></tr></thead>
-                    <tbody>
-                        <tr><td data-label="">First alpine:3.18 pull</td><td class="center" data-label="Pullrun"><strong id="b-pull">968 ms</strong></td><td class="center" data-label="Docker">~2 s</td></tr>
-                        <tr><td data-label="">Container run latency</td><td class="center" data-label="Pullrun"><strong id="b-run">~400 ms</strong></td><td class="center" data-label="Docker">~800 ms</td></tr>
-                        <tr><td data-label="">Apple Silicon VM boot</td><td class="center" data-label="Pullrun"><strong id="b-vm">~160 ms</strong></td><td class="center" data-label="Docker">N/A</td></tr>
-                        <tr><td data-label="">Agent sandbox (Firecracker VM)</td><td class="center" data-label="Pullrun"><strong>~500 ms</strong></td><td class="center" data-label="Docker"><span class="cross">N/A</span></td></tr>
-                        <tr><td data-label="">Sandbox group boot (one VM)</td><td class="center" data-label="Pullrun"><strong>~450 ms</strong></td><td class="center" data-label="Docker"><span class="cross">N/A</span></td></tr>
-                        <tr><td data-label="">10 sandboxes in one group</td><td class="center" data-label="Pullrun"><strong>~185 ms</strong></td><td class="center" data-label="Docker"><span class="cross">N/A</span></td></tr>
-                        <tr><td data-label="">Idle daemon RSS</td><td class="center" data-label="Pullrun"><strong id="b-rss">24.6 MiB</strong></td><td class="center" data-label="Docker">~90 MiB</td></tr>
-                        <tr><td data-label="">CLI + runtime size</td><td class="center" data-label="Pullrun"><strong id="b-size">~20 MB</strong></td><td class="center" data-label="Docker">~75 MB</td></tr>
-                        <tr><td data-label="">Rootless by default</td><td class="center" data-label="Pullrun"><span class="check">✅</span></td><td class="center" data-label="Docker"><span class="cross">❌</span></td></tr>
-                        <tr><td data-label="">Containers + VMs from same image</td><td class="center" data-label="Pullrun"><span class="check">✅</span></td><td class="center" data-label="Docker"><span class="cross">❌</span></td></tr>
-                        <tr><td data-label="">P2P image sync</td><td class="center" data-label="Pullrun"><span class="check">✅</span></td><td class="center" data-label="Docker"><span class="cross">❌</span></td></tr>
-                        <tr><td data-label="">MCP for AI agents</td><td class="center" data-label="Pullrun"><span class="check">✅</span></td><td class="center" data-label="Docker"><span class="cross">❌</span></td></tr>
-                        <tr><td data-label="">MicroVM per agent task</td><td class="center" data-label="Pullrun"><span class="check">✅</span></td><td class="center" data-label="Docker"><span class="cross">❌</span></td></tr>
-                        <tr><td data-label="">Content-addressed store</td><td class="center" data-label="Pullrun"><span class="check">✅</span></td><td class="center" data-label="Docker"><span class="cross">❌</span></td></tr>
-                        <tr><td data-label="">Optional daemon</td><td class="center" data-label="Pullrun"><span class="check">✅</span></td><td class="center" data-label="Docker"><span class="cross">❌</span></td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <p class="disclaimer">Apple M3 (macOS 14), cold cache, alpine:3.18. Pullrun vs Docker Desktop 4.27. Your results may vary. <a href="https://github.com/pullrun/pullrun#-why-pullrun" style="color:var(--accent);text-decoration:underline">Full methodology →</a></p>
+  <section class="section" id="use-cases">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="kicker"><span class="num">02</span> Use cases</p><h2>Start from the workload, not the runtime.</h2></div>
+        <p class="lede">Four ways teams use Pullrun today. Each one is one command away from the same image and the same control plane.</p>
+      </div>
+      <div class="cases">
+        <article class="case"><div class="top"><span class="n">01 / AGENTS</span><span class="mono" style="font-size:.66rem;color:var(--faint)">MCP</span></div><h3>Autonomous agent tasks</h3><p>Give every task a disposable microVM, a tool surface, and a state snapshot. Agents drive Pullrun through MCP or the SDKs.</p><a class="link" href="#demo">See the agent flow <span>↘</span></a></article>
+        <article class="case"><div class="top"><span class="n">02 / CONTAINERS</span><span class="mono" style="font-size:.66rem;color:var(--faint)">OCI</span></div><h3>Container workloads</h3><p>Run OCI images with runc, Compose, or the CLI. Keep the developer workflow; remove the daemon and the overlayfs image store.</p><a class="link" href="https://github.com/pullrun/pullrun#-install" target="_blank" rel="noopener">Container quickstart <span>↗</span></a></article>
+        <article class="case"><div class="top"><span class="n">03 / KUBERNETES</span><span class="mono" style="font-size:.66rem;color:var(--faint)">CRI</span></div><h3>Kubernetes CRI</h3><p>Run Pods against Firecracker VMs through RuntimeClass, with exec, attach, port-forward, and v1 conformance 50/50.</p><a class="link" href="https://github.com/pullrun/pullrun/tree/main/cri" target="_blank" rel="noopener">CRI documentation <span>↗</span></a></article>
+        <article class="case"><div class="top"><span class="n">04 / OEM</span><span class="mono" style="font-size:.66rem;color:var(--faint)">ON-PREM</span></div><h3>OEM &amp; air-gapped fleets</h3><p>Embed the runtime in your product or run it on your hardware: offline registries, P2P sync, policy gates, and snapshot state.</p><a class="link" href="#enterprise">Commercial lanes <span>↘</span></a></article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="demo">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="kicker"><span class="num">03</span> Terminal</p><h2>See the actual commands.</h2></div>
+        <p class="lede">No autoplay and no fake typing. Pick a scenario, read the expected output, copy what you need.</p>
+      </div>
+      <div class="demo-grid" data-tabs>
+        <div class="demo-nav" role="tablist" aria-label="Terminal scenarios">
+          <button role="tab" id="demo-agent" aria-controls="panel-agent" aria-selected="true" data-flow="boot"><span class="dn">01</span><span><span class="dt">Agent sandbox</span><span class="dd">MCP + microVM</span></span></button>
+          <button role="tab" id="demo-snapshot" aria-controls="panel-snapshot-demo" aria-selected="false" tabindex="-1"><span class="dn">02</span><span><span class="dt">Snapshot &amp; fork</span><span class="dd">resume in ~150 ms</span></span></button>
+          <button role="tab" id="demo-compose" aria-controls="panel-compose" aria-selected="false" tabindex="-1"><span class="dn">03</span><span><span class="dt">Compose</span><span class="dd">multi-service app</span></span></button>
+          <button role="tab" id="demo-cri" aria-controls="panel-cri" aria-selected="false" tabindex="-1"><span class="dn">04</span><span><span class="dt">Kubernetes</span><span class="dd">RuntimeClass</span></span></button>
         </div>
-    </section>
-
-    <section id="faq">
-        <div class="container">
-            <span class="section-label">FAQ</span>
-            <h2>Common questions</h2>
-            <p>Everything you need to know before getting started.</p>
-            <div class="faq-list">
-                <details class="faq-item">
-                    <summary>How does Pullrun work with AI agents?</summary>
-                    <div class="answer">Pullrun exposes a native MCP server (<code>pullrun mcp</code>). Flow: Agent → MCP → Pullrun → Container/VM. Agents pull images, boot per-task microVM sandboxes in 200–500 ms (or restore from memory in ~150 ms), exec, commit filesystem state, and push builds — through 15 tools in stdio, SSE, or Streamable HTTP (stateless) mode. Per-task VMs share image blocks through reflink; group sandboxes share one base and the guest page cache, so a fleet costs about the same storage as one image.</div>
-                </details>
-                <details class="faq-item">
-                    <summary>What are sandbox groups?</summary>
-                    <div class="answer">A group is one VM that hosts many concurrent sandboxes. Every sandbox gets a private tmpfs overlay over the same read-only image base and shares the guest kernel page cache, so tasks from the same image start fast and cheap. Use <code>pullrun group create</code>, <code>group run</code>, <code>group ls</code>, <code>group rm</code>. Groups are macOS-only for now; sandboxes are network-isolated and writes are discarded on exit. Measured with <code>hack/group-bench.sh</code>: 10 trivial sandboxes in ~185 ms, image cache warmed once.</div>
-                </details>
-                <details class="faq-item">
-                    <summary>How is this different from Podman?</summary>
-                    <div class="answer">Podman is daemonless but does not support running the same OCI image as a VM, lacks built-in P2P image distribution, and has no native MCP AI integration. Pullrun gives you containers <em>and</em> Firecracker/Apple VMs from the same image, P2P block sync for cluster-wide pulls, and a native MCP server for AI agent control — all in a ~14 MB CLI + ~6 MB runtime.</div>
-                </details>
-                <details class="faq-item">
-                    <summary>Can I use my existing Docker Compose files?</summary>
-                    <div class="answer">Yes. Pullrun has full Docker Compose compatibility. Just run <code>pullrun compose up -f docker-compose.yml</code> and it works — dependency ordering, port mapping, environment variables, volumes, resource limits, and per-project bridge networks are all supported.</div>
-                </details>
-                <details class="faq-item">
-                    <summary>Is this production-ready?</summary>
-                    <div class="answer">The container runtime (OCI pull, run, exec, network, secrets) is stable — the core API and data model are well-tested, with 278 tests passing on CI. The Kubernetes CRI shim is in beta. The Firecracker and Apple VM backends are available but evolving; sandbox groups are macOS-only and concurrent. v0.11.3 adds encrypted memory snapshots with 64 KiB page dedup (97.6% shared in our two-snapshot test), fork restores, fail-closed VM egress with audit + CA rotation, and Python/TypeScript SDKs. CRI conformance is 50/50; rootless egress, guest identity re-seed, and Linux groups remain open.</div>
-                </details>
-                <details class="faq-item">
-                    <summary>Does it require root or a daemon?</summary>
-                    <div class="answer">No. Pullrun is rootless by default — no <code>sudo</code> needed, no central daemon. The optional runtime daemon (<code>pullrun-runtime</code>) is only required for background sync, policy enforcement, and Prometheus metrics. For basic use, the CLI runs standalone.</div>
-                </details>
-                <details class="faq-item">
-                    <summary>What platforms are supported?</summary>
-                    <div class="answer">Linux (x86_64, arm64), macOS (Apple Silicon via Virtualization.framework), and Windows (WSL2 with runc + Firecracker). The same binary works everywhere — download once, run anywhere.</div>
-                </details>
-                <details class="faq-item">
-                    <summary>Is Pullrun open source? How do you make money?</summary>
-                    <div class="answer">Yes — Apache-2.0, everything in this repo. Commercial revenue comes from enterprise licensing for production fleets, professional services (deployment, hardening, custom backends, migrations), a managed control-plane SaaS, and support SLAs. The open-source runtime is the wedge; enterprise deployments are the business — and we are already structured to sell them.</div>
-                </details>
-            </div>
+        <div>
+          <div class="demo-panel" role="tabpanel" id="panel-agent" aria-labelledby="demo-agent">
+            <h3>Agent sandbox</h3>
+            <p>Boot a Python image as a microVM, keep the agent loop in the guest, and expose tools over MCP.</p>
+            <div class="terminal"><div class="terminal-bar"><i></i><i></i><i></i><span>agent / zsh</span></div><pre><span class="term-cmd">$</span> pullrun run python:3.12 --backend vm --name analyst \
+    --cmd python --cmd /app/agent.py
+<span class="term-ok">✓</span> pulled python:3.12 · 9 layers
+<span class="term-ok">✓</span> booted vm-7f2a in 418 ms
+<span class="term-ok">✓</span> MCP server attached · 15 tools
+<span class="term-dim">→ agent is executing in an isolated Firecracker microVM</span></pre></div>
+            <div class="meta-line"><span>Representative output · Linux KVM, 512 MiB guest</span><button class="btn btn-ghost" type="button" data-copy="#panel-agent pre">Copy</button></div>
+          </div>
+          <div class="demo-panel" role="tabpanel" id="panel-snapshot-demo" aria-labelledby="demo-snapshot" hidden>
+            <h3>Snapshot &amp; fork</h3>
+            <p>Capture a running guest, then restore it into an isolated network namespace. Page dedup keeps the store small.</p>
+            <div class="terminal"><div class="terminal-bar"><i></i><i></i><i></i><span>snapshot / zsh</span></div><pre><span class="term-cmd">$</span> pullrun snapshot create analyst
+<span class="term-ok">✓</span> snap-18eacd · 8192 pages, 441 stored (27.6 MiB)
+<span class="term-ok">✓</span> AES-256-GCM · 195 ms
+<span class="term-cmd">$</span> pullrun snapshot restore --fork snap-18eacd
+<span class="term-ok">✓</span> fork wl-2c91 ready in 153 ms
+<span class="term-dim">→ new tap/bridge; guest identity re-seed is still open</span></pre></div>
+            <div class="meta-line"><span>Measured on Firecracker 1.18, Linux KVM</span><button class="btn btn-ghost" type="button" data-copy="#panel-snapshot-demo pre">Copy</button></div>
+          </div>
+          <div class="demo-panel" role="tabpanel" id="panel-compose" aria-labelledby="demo-compose" hidden>
+            <h3>Compose</h3>
+            <p>Keep the Compose file. Pullrun parses it, maps services to images, and runs the stack without Docker Desktop.</p>
+            <div class="terminal"><div class="terminal-bar"><i></i><i></i><i></i><span>compose / zsh</span></div><pre><span class="term-cmd">$</span> pullrun compose up
+<span class="term-ok">✓</span> myapp_web_1  running · container
+<span class="term-ok">✓</span> myapp_db_1   running · container
+<span class="term-dim">→ 2 services healthy · 2.1 s</span>
+<span class="term-cmd">$</span> pullrun compose ps
+NAME          IMAGE          STATUS
+myapp_web_1   myapp:latest   running</pre></div>
+            <div class="meta-line"><span>Compose-compatible CLI</span><button class="btn btn-ghost" type="button" data-copy="#panel-compose pre">Copy</button></div>
+          </div>
+          <div class="demo-panel" role="tabpanel" id="panel-cri" aria-labelledby="demo-cri" hidden>
+            <h3>Kubernetes</h3>
+            <p>Register the CRI shim, select the RuntimeClass, and run a Pod with a VM isolation boundary.</p>
+            <div class="terminal"><div class="terminal-bar"><i></i><i></i><i></i><span>kubectl / zsh</span></div><pre><span class="term-cmd">$</span> kubectl get runtimeclass
+NAME             HANDLER
+pullrun-vm       pullrun-vm
+<span class="term-cmd">$</span> kubectl run demo --image=alpine:3.18 \
+    --overrides='{"spec":{"runtimeClassName":"pullrun-vm"}}'
+<span class="term-ok">✓</span> pod/demo created
+<span class="term-ok">✓</span> CRI v1 conformance: 50/50</pre></div>
+            <div class="meta-line"><span>CRI beta · Kubernetes 1.37</span><button class="btn btn-ghost" type="button" data-copy="#panel-cri pre">Copy</button></div>
+          </div>
         </div>
-    </section>
+      </div>
+    </div>
+  </section>
 
-    <section id="ecosystem">
-        <div class="container">
-            <span class="section-label">Ecosystem</span>
-            <h2>Where Pullrun fits in your stack</h2>
-            <p>Not a replacement for everything — a unification layer where OCI images become the universal primitive.</p>
-            <div class="ecosystem-table-wrap">
-                <table class="ecosystem-table">
-                    <thead><tr><th>If you use</th><th>Pullrun gives you</th></tr></thead>
-                    <tbody>
-                        <tr><td data-label="If you use">AI agents (opencode, Claude Code, Cursor)</td><td data-label="Pullrun gives you">Native MCP server + per-task microVM sandboxes + sandbox groups for dense fleets + cross-turn state via commit (filesystem)</td></tr>
-                        <tr><td data-label="If you use">Docker</td><td data-label="Pullrun gives you">Daemonless runtime + native VM execution from the same image + P2P distribution + CRI shim</td></tr>
-                        <tr><td data-label="If you use">Podman</td><td data-label="Pullrun gives you">Kubernetes CRI support + Firecracker/Apple VM backends + MCP AI agent protocol + P2P block sync</td></tr>
-                        <tr><td data-label="If you use">containerd</td><td data-label="Pullrun gives you">Integrated content-addressed DAG store + P2P distribution + Compose + secrets in a single binary</td></tr>
-                        <tr><td data-label="If you use">CRI-O</td><td data-label="Pullrun gives you">Local development workflow + VM execution via RuntimeClass + AI agent integration via MCP</td></tr>
-                        <tr><td data-label="If you use">Firecracker / Kata</td><td data-label="Pullrun gives you">OCI-native VM workflows — no separate VM image builds, no containerd shim needed</td></tr>
-                    </tbody>
-                </table>
-            </div>
+  <section class="section" id="benchmarks">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="kicker"><span class="num">04</span> Benchmarks</p><h2>Read the numbers. Then read the method.</h2></div>
+        <p class="lede">Different operations, different costs. We separate cold boot, memory restore, and container run instead of collapsing them into one hero number.</p>
+      </div>
+      <div class="bench-wrap">
+        <div class="table-scroll">
+          <table>
+            <caption class="sr-only">Measured Pullrun performance against Docker Desktop where applicable</caption>
+            <thead><tr><th scope="col">Operation</th><th scope="col">Pullrun</th><th scope="col">Docker Desktop</th><th scope="col">Context</th></tr></thead>
+            <tbody>
+              <tr><td>First pull, alpine:3.18</td><td class="num">968 ms</td><td class="num">~2 s</td><td class="mut">cold cache</td></tr>
+              <tr><td>Container run</td><td class="num">~400 ms</td><td class="num">~800 ms</td><td class="mut">same OCI image</td></tr>
+              <tr><td>Firecracker cold boot</td><td class="num">200–500 ms</td><td class="num">N/A</td><td class="mut">per-task VM</td></tr>
+              <tr><td>Memory restore</td><td class="num">~150 ms</td><td class="num">N/A</td><td class="mut">snapshot resume</td></tr>
+              <tr><td>Fork restore</td><td class="num">142–483 ms</td><td class="num">N/A</td><td class="mut">9 concurrent forks</td></tr>
+              <tr><td>Page sharing, snapshot 2</td><td class="num">97.6%</td><td class="num">N/A</td><td class="mut">8192 → 194 new</td></tr>
+              <tr><td>Binary size</td><td class="num">12 MB</td><td class="num">~600 MB</td><td class="mut">single static binary</td></tr>
+            </tbody>
+          </table>
         </div>
-    </section>
+        <details class="method"><summary>Method and hardware</summary><p>Pullrun measurements: Linux KVM host, Firecracker 1.18.0, 512 MiB guest, release runtime; Apple Silicon measurements on an M3 macOS 14 host, cold cache, alpine:3.18, Docker Desktop 4.27. Memory restore is snapshot resume, not process start. Fork restores use the same snapshot with isolated tap/bridge devices; guest identity re-seeding is not implemented. Container and first-pull figures are single-host measurements, not a controlled benchmark suite. Your hardware and cache state will differ.</p></details>
+        <p class="note">No customer logos, no invented scale numbers. If a result is not measured, it is not in this table.</p>
+      </div>
+    </div>
+  </section>
 
-    <section id="enterprise">
-        <div class="container">
-            <span class="section-label">Enterprise & Commercial</span>
-            <h2>Open source. And ready to be a business.</h2>
-            <p>Pullrun ships as Apache-2.0 open source — and as a commercial offering for teams that run it in production. Same runtime, same images: from free OSS to a supported, licensed deployment.</p>
-            <h3 style="margin:0 0 24px;font-size:1.05rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em">Shipped and available today</h3>
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="icon">🛡️</div>
-                    <h3>Security Policy Engine</h3>
-                    <p>Deny-by-default image gate: ed25519 image-signature verification, CycloneDX SBOM checks (CVSS cap, license deny-list), evaluated at pull <em>and</em> run. Per-workload hardening: seccomp allowlists, read-only rootfs, no-new-privileges.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">📊</div>
-                    <h3>Observability</h3>
-                    <p>Prometheus <code>/metrics</code> endpoint on the runtime daemon — pull &amp; start latencies, running workloads, store size, sync peers. Live <code>pullrun stats</code> and an event stream (<code>pullrun events</code>) covering pulls, runs, exits, and every policy decision.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🔐</div>
-                    <h3>Secrets &amp; Config</h3>
-                    <p>Docker-style <code>secret</code> and <code>config</code> management — create, list, inspect, remove — mounted under <code>/run/secrets</code>, never stored in plaintext in workload images.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🌐</div>
-                    <h3>Air-Gapped Fleet Sync</h3>
-                    <p>P2P image distribution between nodes — one pull seeds the fleet. Kernel-as-image updates, offline registries, and DAG garbage collection keep air-gapped clusters self-sufficient.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">☸</div>
-                    <h3>Kubernetes CRI</h3>
-                    <p>CRI shim (beta) with v4/v5 streaming exec/attach, port-forward, and TTY — run Pods against Firecracker VM backends via RuntimeClass, with per-pod bridge subnets and NAT.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🏢</div>
-                    <h3>Enterprise License</h3>
-                    <p>Per-cluster licensing for production fleets — Kubernetes CRI runtime, agent sandbox farms at scale, air-gapped registries, kernel-as-image updates. Predictable per-node pricing.</p>
-                </div>
-            </div>
-            <h3 style="margin:48px 0 24px;font-size:1.05rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em">For AI agent platforms</h3>
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="icon">🧠</div>
-                    <h3>Embedded Agent Sandboxes</h3>
-                    <p>License Pullrun inside your agent product — Claude Code, opencode, Cursor-style products included. Per-task microVM sandbox in <strong>~500 ms cold / ~200 ms warm</strong>, driven over a native MCP server (15 tools: run, exec, logs, build, push, commit…).</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">💰</div>
-                    <h3>Fleet Economics</h3>
-                    <p>Content-addressed DAG storage plus copy-on-write: per-task VMs share image blocks via reflink, and group sandboxes share one base and guest page cache (measured: cache warms once, zero per extra reader). Sandbox cost stays flat as the fleet grows.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🔒</div>
-                    <h3>Isolation &amp; Guardrails</h3>
-                    <p>Kernel-per-task microVMs for untrusted agent code. Deny-by-default image policy, seccomp profiles, read-only rootfs, no-new-privileges; every policy decision emitted as an audit event.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">☁️</div>
-                    <h3>On-Prem / Air-Gapped</h3>
-                    <p>Run the runtime on your hardware: offline registries, P2P image sync, CRI, policy gates, and snapshot/actor state. Two commercial lanes only — OEM/embed and enterprise on-prem/air-gapped. The generic hosted sandbox API is deferred.</p>
-                </div>
-            </div>
-            <h3 style="margin:48px 0 24px;font-size:1.05rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:.08em">How we sell it</h3>
-            <div class="features-grid">
-                <div class="feature-card">
-                    <div class="icon">🧑‍🔬</div>
-                    <h3>Professional Services</h3>
-                    <p>We deploy and tune Pullrun on your infrastructure: custom executors and backends, P2P fleet network design, policy &amp; seccomp hardening, migration from Docker/containerd, team training.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">☁️</div>
-                    <h3>Managed Control Plane</h3>
-                    <p>Planned: a hosted SaaS control plane — fleet-wide image sync, policy center, secrets, and observability across hundreds of nodes, billed per active sandbox. Built and run by the team that writes the runtime.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🕐</div>
-                    <h3>Support &amp; SLAs</h3>
-                    <p>Priority engineering support with response SLAs for enterprise deployments — security fixes, backports, and a roadmap that follows paying customers.</p>
-                </div>
-                <div class="feature-card">
-                    <div class="icon">🤝</div>
-                    <h3>OEM &amp; Embed</h3>
-                    <p>Build Pullrun into your product: per-seat OEM licensing, custom MCP tool surfaces, co-branded runtime, and white-glove onboarding for agent platform vendors.</p>
-                </div>
-            </div>
-            <p style="color:var(--text-muted);font-size:.95rem;margin-top:32px">Enterprise conversations start here — <a href="https://github.com/pullrun/pullrun/issues" style="color:var(--accent);text-decoration:underline">open an issue on GitHub</a>.</p>
+  <section class="section" id="enterprise">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="kicker"><span class="num">05</span> Trust &amp; adoption</p><h2>Open source. Production-minded.</h2></div>
+        <p class="lede">Apache-2.0 runtime, public tests, and two commercial lanes. No hosted API detour.</p>
+      </div>
+      <div class="trust-grid">
+        <div class="trust-card"><div class="ico">01 / LICENSE</div><h3>Apache-2.0</h3><p>Read, fork, and ship. The runtime and CLI are in <a href="https://github.com/pullrun/pullrun" target="_blank" rel="noopener">one repository</a>.</p></div>
+        <div class="trust-card"><div class="ico">02 / KUBERNETES</div><h3>CRI 50/50</h3><p>Images, streaming, TTY, port-forward, and v1 conformance are gated in CI. <a href="https://github.com/pullrun/pullrun/tree/main/cri" target="_blank" rel="noopener">Read the CRI scope</a>.</p></div>
+        <div class="trust-card"><div class="ico">03 / SECURITY</div><h3>Documented boundaries</h3><p>What is enforced, what is not: <a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md" target="_blank" rel="noopener">security status</a> and <a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md" target="_blank" rel="noopener">audit scope</a>.</p></div>
+        <div class="trust-card"><div class="ico">04 / RELEASES</div><h3>Versioned, installable</h3><p>Install script, Homebrew tap, macOS/Linux/Windows builds, and a public <a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">changelog</a>.</p></div>
+      </div>
+      <div class="enterprise">
+        <div><h3 style="font-size:1.15rem;margin-bottom:8px">Two commercial lanes</h3><p>We are not building a generic hosted sandbox API. We work with OEMs embedding the runtime and with teams running it on-prem or air-gapped. If that is you, tell us what you are building.</p></div>
+        <div class="lanes">
+          <div class="lane"><b>OEM &amp; embed</b><span>Per-seat licensing, custom MCP surfaces, co-branded runtime, onboarding for agent platforms.</span></div>
+          <div class="lane"><b>On-prem / air-gapped</b><span>Offline registries, P2P image sync, policy gates, CRI, and snapshot state on your hardware.</span></div>
         </div>
-    </section>
+      </div>
+      <p class="note" style="margin-top:22px">Enterprise conversations: <a href="https://github.com/pullrun/pullrun/issues" target="_blank" rel="noopener" style="color:var(--accent);text-decoration:underline">open an issue</a> with the deployment shape.</p>
+    </div>
+  </section>
 
-    <section id="install" class="cta">
-        <div class="container">
-            <h2>Ready to pullrun?</h2>
-            <p>Give your agents a sandbox in 200–500 ms — or ~150 ms from memory. macOS, Linux, or Windows.</p>
-            <div class="btn-group">
-                <a href="https://github.com/pullrun/pullrun#-install" class="btn btn-primary" onclick="track('install_cta_click')">⚡ Install Now</a>
-                <a href="https://github.com/pullrun/pullrun" class="btn btn-secondary">View on GitHub →</a>
-            </div>
-            <div class="code-block" id="install-code">
-<span class="prompt">$</span> curl -fsSL https://github.com/pullrun/pullrun/raw/main/install.sh | bash
-<span class="prompt">$</span> <span class="fn">pullrun</span> run alpine:3.18 --cmd hello
-<span class="output">hello</span>
-                <button class="terminal-copy-btn" onclick="copyInstallCmd()">📋 Copy</button>
-            </div>
-        </div>
-    </section>
+  <section class="section install" id="install">
+    <div class="wrap install-grid">
+      <div>
+        <p class="kicker"><span class="num">06</span> Install</p>
+        <h2>First command in under a minute.</h2>
+        <p class="lede">One binary. No daemon. The runtime is Linux; the CLI runs on macOS, Linux, and Windows (WSL2 for VMs).</p>
+        <div class="actions"><a class="btn btn-primary" href="https://github.com/pullrun/pullrun#-install" target="_blank" rel="noopener">Install guide <span class="arrow">↗</span></a><a class="btn btn-secondary" href="https://github.com/pullrun/pullrun/tree/main/docs" target="_blank" rel="noopener">Read docs <span class="arrow">↗</span></a></div>
+        <div class="install-links"><a href="https://github.com/pullrun/pullrun/releases" target="_blank" rel="noopener">Releases</a><a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs" target="_blank" rel="noopener">Documentation</a></div>
+      </div>
+      <div>
+        <div class="code-wrap"><div class="code"><span class="prompt">$</span> curl -fsSL https://github.com/pullrun/pullrun/raw/main/install.sh | bash
+<span class="prompt">$</span> pullrun run alpine:3.18 --cmd hello
+hello</div><button class="copy" data-copy="#install .code" type="button">Copy</button></div>
+        <ol class="steps">
+          <li><span><b>Install the binary</b> into ~/.local/bin (or /usr/local/bin with sudo).</span></li>
+          <li><span><b>Run the smoke test</b> above; expected output is <code>hello</code>.</span></li>
+          <li><span><b>Pick a backend</b>: container, Firecracker VM, Apple VM, or CRI. The image does not change.</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+</main>
 
-    </main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <p>One runtime for every agent task. OCI-native, isolated by default, open source.</p>
+      </div>
+      <div class="footer-cols">
+        <div><b>Product</b><a href="#architecture">Architecture</a><a href="#use-cases">Use cases</a><a href="#benchmarks">Benchmarks</a><a href="#install">Install</a></div>
+        <div><b>Developers</b><a href="https://github.com/pullrun/pullrun/tree/main/docs" target="_blank" rel="noopener">Documentation</a><a href="https://github.com/pullrun/pullrun" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/pullrun/pullrun/releases" target="_blank" rel="noopener">Releases</a><a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></div>
+        <div><b>Trust</b><a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md" target="_blank" rel="noopener">Security status</a><a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md" target="_blank" rel="noopener">Audit scope</a><a href="https://github.com/pullrun/pullrun/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a></div>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2026 Pullrun</span><span>Built with Rust + Go · no daemon</span><span><a href="#main">Back to top ↑</a></span></div>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-    <footer>
-        <div class="container">
-            <p>Built with <a href="https://www.rust-lang.org">Rust</a> 🦀 and <a href="https://go.dev">Go (Golang)</a> 🐹 &nbsp;·&nbsp; Apache 2.0 licensed &nbsp;·&nbsp; <a href="https://github.com/pullrun/pullrun">GitHub →</a></p>
-        </div>
-    </footer>
-
-    <script>
-    (function(){ // A/B test setup
-        var bucket = localStorage.getItem('__pullrun_ab');
-        if(!bucket){
-            bucket = Math.random() < 0.5 ? 'A' : 'B';
-            localStorage.setItem('__pullrun_ab', bucket);
-        }
-        window.__pullrun_ab = bucket;
-        if(bucket === 'B'){
-            var btn = document.querySelector('.hero .btn-primary');
-            if(btn) btn.textContent = '⚡ Boot a sandbox in 200–500ms';
-            var h1 = document.querySelector('.hero h1 .tagline');
-            if(h1) h1.textContent = 'One OCI image. Any execution target. Zero daemon.';
-        }
-    })();
-
-    function track(event){
-        if(typeof gtag !== 'undefined') gtag('event', event);
-        console.log('[track]', event);
-    }
-
-    // Theme
-    function getSystemTheme(){return window.matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark'}
-    function setTheme(t){
-        document.documentElement.setAttribute('data-theme', t);
-        localStorage.setItem('theme', t);
-    }
-    function toggleTheme(){
-        var cur = document.documentElement.getAttribute('data-theme');
-        setTheme(cur === 'dark' ? 'light' : 'dark');
-        track('theme_toggle_' + (cur === 'dark' ? 'light' : 'dark'));
-    }
-    (function(){
-        var saved = localStorage.getItem('theme');
-        if(saved){setTheme(saved)}
-        else{setTheme(getSystemTheme())}
-    })();
-
-    // Toast
-    function showToast(msg){
-        var t = document.getElementById('toast');
-        t.textContent = msg;
-        t.classList.add('show');
-        setTimeout(function(){t.classList.remove('show')}, 2500);
-    }
-
-    // Copy
-    function copyText(text){
-        if(navigator.clipboard && navigator.clipboard.writeText){
-            navigator.clipboard.writeText(text).then(function(){showToast('✓ Copied to clipboard')}).catch(fallbackCopy);
-        }else{fallbackCopy(text)}
-        function fallbackCopy(t){
-            var ta = document.createElement('textarea');
-            ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
-            document.body.appendChild(ta); ta.select();
-            document.execCommand('copy'); document.body.removeChild(ta);
-            showToast('✓ Copied to clipboard');
-        }
-        track('copy_command');
-    }
-    function copyInstallCmd(){
-        copyText('curl -fsSL https://github.com/pullrun/pullrun/raw/main/install.sh | bash\npullrun run alpine:3.18 --cmd hello');
-    }
-    function copyTerminal(){
-        var lines = Array.from(document.querySelectorAll('#terminal-body .terminal-line')).map(function(l){return l.textContent}).join('\n');
-        copyText(lines);
-    }
-
-    // Keyboard navigation
-    var sections = ['hero','features','scroll-stats','architecture','demo','why','comparison','ecosystem','enterprise','install'];
-    var curSection = 0;
-    function goToSection(i){
-        if(i >= 0 && i < sections.length){
-            document.getElementById(sections[i])?.scrollIntoView({behavior:'smooth'});
-            curSection = i;
-        }
-    }
-    function showKbdModal(){document.getElementById('kbd-modal').classList.add('open')}
-    function hideKbdModal(){document.getElementById('kbd-modal').classList.remove('open')}
-    document.addEventListener('keydown', function(e){
-        if(e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-        if(e.key === 'j'){curSection = Math.min(curSection + 1, sections.length - 1); goToSection(curSection); e.preventDefault()}
-        if(e.key === 'k'){curSection = Math.max(curSection - 1, 0); goToSection(curSection); e.preventDefault()}
-        if(e.key === 'g'){window.scrollTo({top:0,behavior:'smooth'}); curSection = 0; e.preventDefault()}
-        if(e.key === 'G'){document.body.scrollIntoView({behavior:'smooth',block:'end'}); curSection = sections.length - 1; e.preventDefault()}
-        if(e.key === 't'){toggleTheme(); e.preventDefault()}
-        if(e.key === '?'){e.preventDefault(); var m = document.getElementById('kbd-modal'); m.classList.contains('open') ? hideKbdModal() : showKbdModal()}
-        if(e.key >= '1' && e.key <= '9'){
-            var i = parseInt(e.key) - 1;
-            if(i < sections.length){goToSection(i); e.preventDefault()}
-        }
-        if(e.key === 'Escape') hideKbdModal();
+<script>
+(function(){
+  'use strict';
+  var root = document.documentElement;
+  var themeBtn = document.getElementById('theme-toggle');
+  function setTheme(t){
+    root.setAttribute('data-theme', t);
+    try { localStorage.setItem('pullrun-theme', t); } catch(e) {}
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t === 'dark' ? '#0c0d0b' : '#f4f1ea');
+    if (themeBtn) themeBtn.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+  }
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function(){
+      setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
     });
+    setTheme(root.getAttribute('data-theme') || 'light');
+  }
 
-    // Interactive terminal
-    var terminalResponses = {
-        'help': 'The AI agent sandbox runtime — 200–500 ms microVMs, ~150 ms memory restore.\n\nAvailable commands: pull, run, build, compose, stop, exec, logs, mcp, network, secret, stats, info, gc, version\nType any command to see it in action.',
-        'pullrun pull alpine:3.18': 'Pulling alpine:3.18...\n✓ 968 ms — 7 layers, 7.05 MB\nContent-addressed and verified.',
-        'pullrun run alpine:3.18 --cmd echo hello': 'Starting alpine:3.18 (container)...\n✓ 401 ms\nhello',
-        'pullrun run alpine:3.18 --backend vm': 'Starting alpine:3.18 (Firecracker VM)...\n✓ 512 ms\nBooted with per-VM kernel isolation.',
-        'pullrun build -t myapp:latest .': 'Building myapp:latest...\nStep 1/5 : FROM alpine:3.18\nStep 2/5 : WORKDIR /app\nStep 3/5 : COPY . .\nStep 4/5 : RUN go build -o app\nStep 5/5 : CMD ["./app"]\n✓ Built in 3.2s — 2 new layers.',
-        'pullrun compose up': 'Creating network myapp_default\nCreating volume myapp_data\nCreating myapp_web_1  ... done\nCreating myapp_db_1   ... done\n✓ 2.1s — all services healthy.',
-        'pullrun ps': 'ID        IMAGE           STATUS   BACKEND    PORTS\nabc123    alpine:3.18     running  container  80/tcp\ndef456    myapp:latest    running  vm         8080/tcp\nghi789    nginx:latest    exited   container  443/tcp',
-        'pullrun mcp': 'MCP server started (stdio)\nServing 15 tools and 4 resource types\nConnected to AI agent — type commands in natural language.',
-        'pullrun stats': 'WORKLOAD   CPU    MEMORY    DISK\nalpine     0.01   2.1 MiB   7.1 MB\nmyapp      0.12   18.4 MiB  128 MB',
-        'pullrun network create my-net': 'Creating network my-net (10.43.1.0/24)...\n✓ Bridge pullrun-br-my-net created.',
-        'pullrun secret create db_password': 'Enter secret (stdin): ***\n✓ Encrypted with AES-256-GCM and stored.',
-        'pullrun gc': 'Running GC (dry-run)...\n🔍 Walked 142 reachable nodes\n🧹 0 unreachable blobs (store is clean)',
-        'pullrun gc --apply': 'Running GC (apply)...\n🔍 Walked 142 reachable nodes\n🧹 0 unreachable blobs removed\n✓ Store size: 128 MB — no change (no garbage found)',
-    };
-    var terminalEl = document.getElementById('terminal-input');
-    var outputEl = document.getElementById('terminal-output');
-    var bodyEl = document.getElementById('terminal-body');
-
-    function addTerminalLine(html, isOutput){
-        var d = document.createElement('div');
-        d.className = 'terminal-line' + (isOutput ? ' output-line' : '');
-        d.innerHTML = html;
-        bodyEl.insertBefore(d, document.getElementById('terminal-input-line').previousSibling);
-        bodyEl.scrollTop = bodyEl.scrollHeight;
-    }
-
-    function processTerminalCommand(cmd){
-        var trimmed = cmd.trim();
-        if(!trimmed) return;
-        addTerminalLine('<span class="prompt">$ </span>' + cmd.replace(/</g,'&lt;'));
-        track('terminal_cmd_' + trimmed.split(' ')[0]);
-
-        // Check for exact match or prefix match
-        var resp = terminalResponses[trimmed];
-        if(!resp){
-            for(var key in terminalResponses){
-                if(trimmed.startsWith(key.split(' ')[0]) && key.length > trimmed.length){
-                    resp = terminalResponses[key];
-                    break;
-                }
-            }
-        }
-        if(!resp){
-            if(trimmed === 'clear'){bodyEl.querySelectorAll('.terminal-line').forEach(function(el,i,arr){if(i > 0) el.remove()}); outputEl.innerHTML = ''; return}
-            resp = 'Unknown command: ' + trimmed + '\nType "help" for available commands.';
-        }
-        // Type out response
-        outputEl.innerHTML = '';
-        var lines = resp.split('\n');
-        var li = 0;
-        function typeLine(){
-            if(li >= lines.length) return;
-            outputEl.innerHTML += '<span class="output">' + lines[li].replace(/</g,'&lt;') + '</span>\n';
-            li++;
-            setTimeout(typeLine, 60);
-        }
-        typeLine();
-    }
-
-    terminalEl.addEventListener('keydown', function(e){
-        if(e.key === 'Enter'){
-            var cmd = terminalEl.value;
-            terminalEl.value = '';
-            processTerminalCommand(cmd);
-            e.preventDefault();
-        }
+  var menuBtn = document.getElementById('menu-toggle');
+  var mobileMenu = document.getElementById('mobile-menu');
+  function closeMenu(){
+    if (!mobileMenu) return;
+    mobileMenu.classList.remove('open');
+    if (menuBtn) { menuBtn.setAttribute('aria-expanded','false'); menuBtn.setAttribute('aria-label','Open menu'); }
+  }
+  if (menuBtn && mobileMenu) {
+    menuBtn.addEventListener('click', function(){
+      var open = mobileMenu.classList.toggle('open');
+      menuBtn.setAttribute('aria-expanded', String(open));
+      menuBtn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
     });
+    mobileMenu.querySelectorAll('a').forEach(function(a){ a.addEventListener('click', closeMenu); });
+    document.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeMenu(); });
+  }
 
-    // Auto-replay demo
-    var demoCommands = [
-        'pullrun pull alpine:3.18',
-        'pullrun run alpine:3.18 --backend vm',
-        'pullrun run alpine:3.18 --cmd echo hello',
-        'pullrun mcp',
-    ];
-    var demoIdx = 0;
-    var demoStarted = false;
-    function replayDemo(){
-        if(demoStarted) return;
-        demoStarted = true;
-        demoIdx = 0;
-        // Clear demo output lines (keep first 3 static lines)
-        var existing = bodyEl.querySelectorAll('.terminal-line:not(:first-child):not(:nth-child(2)):not(:nth-child(3))');
-        existing.forEach(function(el){el.remove()});
-        outputEl.innerHTML = '';
-        function nextCmd(){
-            if(demoIdx >= demoCommands.length){demoStarted = false; return}
-            var cmd = demoCommands[demoIdx];
-            addTerminalLine('<span class="prompt">$ </span><span class="fn">pullrun</span> ' + (cmd.split('pullrun')[1] ? cmd.split('pullrun')[1].trim() : cmd));
-            var resp = terminalResponses[cmd];
-            if(resp){
-                outputEl.innerHTML = '';
-                var lines = resp.split('\n');
-                var li = 0;
-                function typeLine(){
-                    if(li >= lines.length){demoIdx++; setTimeout(nextCmd, 1200); return}
-                    outputEl.innerHTML += '<span class="output">' + lines[li].replace(/</g,'&lt;') + '</span>\n';
-                    li++;
-                    setTimeout(typeLine, 50);
-                }
-                typeLine();
-            }else{demoIdx++; setTimeout(nextCmd, 800)}
-        }
-        nextCmd();
-    }
-    // Start replay on page load after a short delay
-    setTimeout(replayDemo, 1500);
-    // Also replay when terminal scrolls into view (handy if user skipped hero)
-    (function(){
-        var termSec = document.getElementById('demo');
-        if(!termSec) return;
-        var termIO = new IntersectionObserver(function(entries){
-            entries.forEach(function(entry){
-                if(entry.isIntersecting && !demoStarted){
-                    replayDemo();
-                    termIO.unobserve(termSec);
-                }
-            });
-        }, {threshold: 0.4});
-        termIO.observe(termSec);
-    })();
-
-    // Benchmark animation
-    var benchRunning = false;
-    var benchMode = 'first'; // or 'cached'
-    function runBenchmark(){
-        if(benchRunning) return;
-        benchRunning = true;
-        track('benchmark_run');
-
-        document.getElementById('bench-btn').textContent = '⏳ Running...';
-        document.getElementById('bench-toggle').style.display = 'inline-flex';
-
-        var targets;
-        if(benchMode === 'first'){
-            targets = {pull: 968, run: 400, vm: 160, rss: 24.6, size: 12};
-        }else{
-            targets = {pull: 112, run: 380, vm: 155, rss: 24.6, size: 12};
-        }
-
-        var keys = ['pull','run','vm','rss','size'];
-        var done = 0;
-
-        function animateOne(key, target){
-            var el = document.getElementById('b-' + key);
-            if(!el){done++; return}
-            var start = 0;
-            var duration = 1200;
-            var startTime = null;
-
-            function step(ts){
-                if(!startTime) startTime = ts;
-                var p = Math.min((ts - startTime) / duration, 1);
-                // ease-out
-                var e = 1 - Math.pow(1 - p, 3);
-                var val = start + (target - start) * e;
-                if(key === 'rss' || key === 'size'){
-                    el.textContent = val.toFixed(1) + (key === 'rss' ? ' MiB' : ' MB');
-                }else{
-                    el.textContent = (val < 10 ? '' : '~') + Math.round(val) + ' ms';
-                }
-                if(p < 1){
-                    requestAnimationFrame(step);
-                }else{
-                    done++;
-                    if(done >= keys.length){
-                        document.getElementById('bench-btn').textContent = '✓ Complete';
-                        setTimeout(function(){
-                            document.getElementById('bench-btn').textContent = '▶ Run Again';
-                            benchRunning = false;
-                        }, 2000);
-                    }
-                }
-            }
-            requestAnimationFrame(step);
-        }
-
-        keys.forEach(function(k){animateOne(k, targets[k])});
-    }
-
-    function toggleBenchMode(){
-        benchMode = benchMode === 'first' ? 'cached' : 'first';
-        document.getElementById('bench-toggle').textContent = 'Mode: ' + (benchMode === 'first' ? 'First Pull' : 'Cached Pull');
-        document.getElementById('bench-btn').textContent = '▶ Run Benchmark';
-        track('benchmark_mode_' + benchMode);
-    }
-
-    // Scroll-triggered stats animation
-    (function(){
-        var statsSec = document.getElementById('scroll-stats');
-        if(!statsSec) return;
-        function animateNums(){
-            track('stats_visible');
-            document.querySelectorAll('.stat-item .num').forEach(function(el){
-                var target = parseInt(el.getAttribute('data-target'));
-                var suffix = el.getAttribute('data-suffix') || '';
-                var start = 0;
-                var duration = 1500;
-                var startTime = null;
-                function step(ts){
-                    if(!startTime) startTime = ts;
-                    var p = Math.min((ts - startTime) / duration, 1);
-                    var e = 1 - Math.pow(1 - p, 3);
-                    var val = Math.round(start + (target - start) * e);
-                    el.textContent = val + suffix;
-                    if(p < 1) requestAnimationFrame(step);
-                }
-                requestAnimationFrame(step);
-            });
-        }
-        // Set fallback values immediately
-        document.querySelectorAll('.stat-item .num').forEach(function(el){
-            var target = parseInt(el.getAttribute('data-target'));
-            var suffix = el.getAttribute('data-suffix') || '';
-            el.textContent = target + suffix;
+  // Accessible tabs, scoped per [data-tabs].
+  document.querySelectorAll('[data-tabs]').forEach(function(group){
+    var tabs = Array.prototype.slice.call(group.querySelectorAll('[role="tab"]'));
+    var panels = tabs.map(function(t){ return document.getElementById(t.getAttribute('aria-controls')); });
+    function select(i, focus){
+      tabs.forEach(function(t,j){
+        var on = i === j;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        if (panels[j]) panels[j].hidden = !on;
+      });
+      if (focus) tabs[i].focus();
+      var flow = tabs[i].getAttribute('data-flow');
+      if (flow) {
+        group.querySelectorAll('.flow-node').forEach(function(n){
+          n.classList.toggle('active', (n.getAttribute('data-node')||'').split(/\s+/).includes(flow));
         });
-        // Replay animation on scroll into view
-        var animated = false;
-        var io = new IntersectionObserver(function(entries){
-            entries.forEach(function(entry){
-                if(entry.isIntersecting && !animated){
-                    animated = true;
-                    animateNums();
-                }
-            });
-        }, {threshold: 0.15, rootMargin: '0px 0px -40px 0px'});
-        // Use IntersectionObserver to detect initial visibility (no forced reflow)
-        io.observe(statsSec);
-    })();
-
-    // Animated architecture SVG on scroll
-    (function(){
-        var animated = false;
-        var svg = document.getElementById('arch-diagram');
-        if(!svg) return;
-        var groups = svg.querySelectorAll('.anim-arrow, .anim-logo, .anim-branches, .anim-platform, .anim-arrows2, .anim-backend');
-        function animateGroups(){
-            if(animated) return;
-            animated = true;
-            groups.forEach(function(g, i){
-                setTimeout(function(){ g.classList.add('visible'); }, i * 150);
-            });
-        }
-        var hero = document.querySelector('.hero');
-        if(!hero) return;
-        var heroIo = new IntersectionObserver(function(entries){
-            entries.forEach(function(entry){
-                if(entry.isIntersecting){ animateGroups(); heroIo.unobserve(hero); }
-            });
-        }, {threshold: 0.15});
-        heroIo.observe(hero);
-    })();
-
-    // Diagram tooltips
-    (function(){
-        var tip = document.getElementById('diagram-tip');
-        var wrapper = document.querySelector('.diagram-wrapper');
-        if(!tip || !wrapper) return;
-        wrapper.addEventListener('mouseover', function(e){
-            var node = e.target.closest('.diagram-node');
-            if(!node || !node.dataset.tip) return;
-            tip.textContent = node.dataset.tip;
-            tip.classList.add('show');
-            requestAnimationFrame(function(){
-                var rect = node.getBoundingClientRect();
-                var wr = wrapper.getBoundingClientRect();
-                tip.style.left = (rect.left - wr.left + rect.width/2 - 100) + 'px';
-                tip.style.top = (rect.top - wr.top - 8) + 'px';
-            });
-        });
-        wrapper.addEventListener('mouseout', function(e){
-            if(e.target.closest('.diagram-node')) tip.classList.remove('show');
-        });
-    })();
-
-    // Focus rings
-    document.addEventListener('keydown', function(e){
-        if(e.key === 'Tab') document.body.classList.add('keyboard-nav');
+      }
+      if (group.hasAttribute('data-flow-group')) {
+        // no-op marker for future analytics
+      }
+    }
+    tabs.forEach(function(tab,i){
+      tab.addEventListener('click', function(){ select(i,false); });
+      tab.addEventListener('keydown', function(e){
+        var next = e.key === 'ArrowRight' ? i+1 : e.key === 'ArrowLeft' ? i-1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length-1 : null;
+        if (next !== null) { e.preventDefault(); select((next+tabs.length)%tabs.length, true); }
+      });
     });
-    document.addEventListener('mousedown', function(){
-        document.body.classList.remove('keyboard-nav');
+    select(0,false);
+  });
+
+  // Copy buttons: target selector, fallback to closest code/pre.
+  function toast(msg){
+    var t = document.getElementById('toast');
+    if (!t) return;
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function(){ t.classList.remove('show'); }, 1800);
+  }
+  function fallbackCopy(text){
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('Copied'); } catch(e) { toast('Copy failed'); }
+    document.body.removeChild(ta);
+  }
+  document.querySelectorAll('[data-copy]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var node = document.querySelector(btn.getAttribute('data-copy')) || btn.closest('.code-wrap')?.querySelector('.code') || btn.closest('.terminal')?.querySelector('pre');
+      if (!node) return;
+      var text = node.innerText.replace(/^\$\s?/gm,'').trim();
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function(){ toast('Copied'); }).catch(function(){ fallbackCopy(text); });
+      } else { fallbackCopy(text); }
     });
+  });
 
-    // GitHub stars fetch
-    (function(){
-        var el = document.getElementById('gh-stars');
-        if(!el) return;
-        var cached = sessionStorage.getItem('gh_stars');
-        if(cached){el.textContent = cached; return}
-        // Show a placeholder immediately, then fetch
-        el.textContent = '…';
-        fetch('https://api.github.com/repos/pullrun/pullrun')
-            .then(function(r){return r.json()})
-            .then(function(d){
-                var stars = d.stargazers_count;
-                if(stars !== undefined){
-                    var formatted = stars >= 1000 ? (stars/1000).toFixed(1) + 'k' : String(stars);
-                    el.textContent = formatted;
-                    try{sessionStorage.setItem('gh_stars', formatted)}catch(e){}
-                }else{el.textContent = '—'}
-            })
-            .catch(function(){el.textContent = '—'});
-    })();
+  // Make horizontally scrollable code regions keyboard reachable (WCAG 2.1.1).
+  function markScrollable(){
+    document.querySelectorAll('.code,.table-scroll').forEach(function(el){
+      if (el.scrollWidth > el.clientWidth + 1) {
+        el.tabIndex = 0;
+        el.setAttribute('role','region');
+        el.setAttribute('aria-label','Scrollable content: use arrow keys');
+      }
+    });
+  }
+  markScrollable();
+  window.addEventListener('resize', markScrollable);
 
-    // Animated data blocks in SVG — inject traveling blocks
-    (function(){
-        var svg = document.getElementById('arch-diagram');
-        if(!svg) return;
-        var ns = 'http://www.w3.org/2000/svg';
-        var paths = [
-            {from:200,fromY:62,to:200,toY:84,color:'#7c5cfc'},
-            {from:160,fromY:165,to:80,toY:193,color:'#60a5fa'},
-            {from:200,fromY:165,to:200,toY:193,color:'#60a5fa'},
-            {from:240,fromY:165,to:320,toY:193,color:'#60a5fa'},
-        ];
-        paths.forEach(function(p, idx){
-            var block = document.createElementNS(ns, 'rect');
-            block.setAttribute('x', p.from - 5);
-            block.setAttribute('y', p.fromY);
-            block.setAttribute('width', '10');
-            block.setAttribute('height', '8');
-            block.setAttribute('rx', '2');
-            block.setAttribute('fill', p.color);
-            block.setAttribute('opacity', '0');
-            block.setAttribute('class', 'data-block');
-            var dur = 2.5 + idx * 0.4;
-            block.style.animation = 'dataflow ' + dur + 's ease-in-out ' + (idx * 0.8) + 's infinite';
-            svg.appendChild(block);
-        });
-    })();
-
-    // Scroll-reveal animations
-    (function(){
-        var els = document.querySelectorAll('.feature-card, .why-card, .faq-item, #scroll-stats .stat-item, .trust-bar');
-        els.forEach(function(el, i){
-            el.classList.add('reveal');
-            el.style.transitionDelay = (i % 6) * 80 + 'ms';
-        });
-        if('IntersectionObserver' in window){
-            var io = new IntersectionObserver(function(entries){
-                entries.forEach(function(entry){
-                    if(entry.isIntersecting){
-                        entry.target.classList.add('visible');
-                        io.unobserve(entry.target);
-                    }
-                });
-            }, {threshold: 0.15});
-            els.forEach(function(el){io.observe(el)});
-        }else{
-            els.forEach(function(el){el.classList.add('visible')});
-        }
-    })();
-    </script>
+  // Remove the mobile menu if resized to desktop.
+  window.addEventListener('resize', function(){ if (window.innerWidth > 760) closeMenu(); });
+})();
+</script>
 </body>
 </html>
