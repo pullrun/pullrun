@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Writing — Pullrun</title>
+<meta name="description" content="Notes on agent sandboxes, storage, distribution, and state. Longer technical writing from the Pullrun runtime.">
+<link rel="canonical" href="https://pullrun.dev/blog/">
+<meta property="og:url" content="https://pullrun.dev/blog/">
+<meta property="og:title" content="Writing — Pullrun">
+<meta property="og:description" content="Notes on agent sandboxes, storage, distribution, and state. Longer technical writing from the Pullrun runtime.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://pullrun.dev/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Writing — Pullrun">
+<meta name="twitter:description" content="Notes on agent sandboxes, storage, distribution, and state. Longer technical writing from the Pullrun runtime.">
+<meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
+<meta name="theme-color" content="#f4f1ea">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pullrun writing" href="/blog/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/blog/blog.css">
+<script>
+(function(){try{var s=localStorage.getItem('pullrun-theme');var d=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',s||d)}catch(e){}})();
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Blog","name":"Pullrun writing","description":"Notes on agent sandboxes, storage, distribution, and isolation.","url":"https://pullrun.dev/blog/"}
+</script>
+
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Pullrun home">
+      <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+      <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html#architecture">Architecture</a>
+      <a href="/index.html#use-cases">Use cases</a>
+      <a href="/index.html#demo">Terminal</a>
+      <a href="/index.html#benchmarks">Benchmarks</a>
+      <a href="/blog/" aria-current="page">Blog</a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs</a>
+      <a href="/index.html#enterprise">Enterprise</a>
+      <a class="nav-cta" href="/index.html#install">Install ↘</a>
+    </nav>
+    <div class="header-tools">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">◐</button>
+      <button class="icon-btn menu-btn" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">☰</button>
+    </div>
+  </div>
+  <div class="mobile-menu" id="mobile-menu">
+    <div class="wrap">
+      <a href="/index.html#architecture">Architecture <span>↘</span></a>
+      <a href="/index.html#use-cases">Use cases <span>↘</span></a>
+      <a href="/index.html#demo">Terminal <span>↘</span></a>
+      <a href="/index.html#benchmarks">Benchmarks <span>↘</span></a>
+      <a href="/blog/">Blog <span>↘</span></a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs <span>↗</span></a>
+      <a href="/index.html#install">Install <span>↘</span></a>
+    </div>
+  </div>
+</header>
+<main id="main-content">
+<header class="blog-hero"><div class="wrap">
+<p class="kicker">Writing</p>
+<h1>Notes from the runtime.</h1>
+<p class="dek">Storage, distribution, isolation, and the state an agent leaves behind. Longer notes on the systems behind Pullrun — including the trade-offs.</p>
+</div></header>
+<section class="posts"><div class="wrap">
+<a class="featured" href="/blog/snapshots-are-not-backups/">
+<div>
+<span class="tag">Featured · Part 3</span>
+<h2>A snapshot is not a backup. It’s a scheduling primitive.</h2>
+<p>What 150 ms restore and 97.6% page sharing change about how agents can branch, retry, and resume.</p>
+<div class="meta">Mohammed Boukaba · December 2026 · 5 min read</div>
+</div>
+<div class="visual" aria-hidden="true">
+<div class="big">97.6%</div><div class="small">page reuse on a second identical VM snapshot</div>
+<div class="row"><span>8,192 logical</span><span>64 KiB pages</span></div>
+<div class="row"><span>441 unique</span><span>27.6 MiB</span></div>
+<div class="row"><span>194 new</span><span>snapshot 2</span></div>
+<div class="row"><span>~150 ms</span><span>normal restore</span></div>
+</div>
+</a>
+<div class="posts-head"><h2>All posts</h2><span class="mono" style="font-size:.64rem;color:var(--faint)">2026 · <a href="/blog/feed.xml" style="color:var(--accent);text-decoration:underline">RSS</a></span></div>
+<div class="post-list">
+<a class="post-row" href="/blog/images-as-a-dag/"><span class="n">01</span><div><h3>Container images are not filesystems. We stopped pretending they were.</h3><p>Why we moved the primary storage model from overlay layers to a content-addressed DAG — and what that changes.</p><div class="pmeta">Part 1 · November 2026 · 6 min read</div></div><span class="arrow">↗</span></a>
+<a class="post-row" href="/blog/one-node-pulls/"><span class="n">02</span><div><h3>One node pulls. The other nine shouldn’t have to.</h3><p>Bloom filters, deltas, and what happens to trust when the hash is the proof.</p><div class="pmeta">Part 2 · November 2026 · 6 min read</div></div><span class="arrow">↗</span></a>
+<a class="post-row" href="/blog/agents-need-kernel-isolation/"><span class="n">03</span><div><h3>Your AI agent is executing arbitrary code. Standard containers aren’t enough.</h3><p>The shared-kernel gap, the VM tax, and the case for isolation tiers.</p><div class="pmeta">August 10, 2026 · 7 min read</div></div><span class="arrow">↗</span></a>
+</div>
+</div></section>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <p>One runtime for every agent task. OCI-native, VM isolation for untrusted code, open source.</p>
+      </div>
+      <div class="footer-cols">
+        <div><b>Product</b><a href="/index.html#architecture">Architecture</a><a href="/index.html#use-cases">Use cases</a><a href="/index.html#benchmarks">Benchmarks</a><a href="/index.html#install">Install</a></div>
+        <div><b>Developers</b><a href="/blog/">Blog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs">Documentation</a><a href="https://github.com/pullrun/pullrun">GitHub</a><a href="https://github.com/pullrun/pullrun/releases">Releases</a></div>
+        <div><b>Trust</b><a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md">Security status</a><a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md">Audit scope</a><a href="https://github.com/pullrun/pullrun/blob/main/LICENSE">Apache-2.0</a></div>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2026 Pullrun</span><span>Built with Rust + Go · no daemon</span><span><a href="/blog/">Writing</a></span></div>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/blog/blog.js"></script>
+</body>
+</html>

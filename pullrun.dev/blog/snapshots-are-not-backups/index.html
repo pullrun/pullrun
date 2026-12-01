@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A snapshot is not a backup — Pullrun</title>
+<meta name="description" content="What 150 ms restore, 97.6% page sharing, and fork restores change about how agents can retry, branch, and resume.">
+<link rel="canonical" href="https://pullrun.dev/blog/snapshots-are-not-backups/">
+<meta property="og:url" content="https://pullrun.dev/blog/snapshots-are-not-backups/">
+<meta property="og:title" content="A snapshot is not a backup — Pullrun">
+<meta property="og:description" content="What 150 ms restore, 97.6% page sharing, and fork restores change about how agents can retry, branch, and resume.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pullrun.dev/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="A snapshot is not a backup — Pullrun">
+<meta name="twitter:description" content="What 150 ms restore, 97.6% page sharing, and fork restores change about how agents can retry, branch, and resume.">
+<meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
+<meta name="theme-color" content="#f4f1ea">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pullrun writing" href="/blog/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/blog/blog.css">
+<script>
+(function(){try{var s=localStorage.getItem('pullrun-theme');var d=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',s||d)}catch(e){}})();
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","headline":"A snapshot is not a backup. It’s a scheduling primitive.","description":"What 150 ms restore, 97.6% page sharing, and fork restores change about how agents can retry, branch, and resume.","author":{"@type":"Person","name":"Mohammed Boukaba"},"publisher":{"@type":"Organization","name":"Pullrun"},"datePublished":"2026-12-01","mainEntityOfPage":"https://pullrun.dev/blog/snapshots-are-not-backups/"}
+</script>
+
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Pullrun home">
+      <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+      <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html#architecture">Architecture</a>
+      <a href="/index.html#use-cases">Use cases</a>
+      <a href="/index.html#demo">Terminal</a>
+      <a href="/index.html#benchmarks">Benchmarks</a>
+      <a href="/blog/" aria-current="page">Blog</a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs</a>
+      <a href="/index.html#enterprise">Enterprise</a>
+      <a class="nav-cta" href="/index.html#install">Install ↘</a>
+    </nav>
+    <div class="header-tools">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">◐</button>
+      <button class="icon-btn menu-btn" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">☰</button>
+    </div>
+  </div>
+  <div class="mobile-menu" id="mobile-menu">
+    <div class="wrap">
+      <a href="/index.html#architecture">Architecture <span>↘</span></a>
+      <a href="/index.html#use-cases">Use cases <span>↘</span></a>
+      <a href="/index.html#demo">Terminal <span>↘</span></a>
+      <a href="/index.html#benchmarks">Benchmarks <span>↘</span></a>
+      <a href="/blog/">Blog <span>↘</span></a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs <span>↗</span></a>
+      <a href="/index.html#install">Install <span>↘</span></a>
+    </div>
+  </div>
+</header>
+<main id="main-content">
+<article class="article">
+  <header class="article-header">
+    <p class="kicker">Writing <span class="sep">/</span> Part 3 · State</p>
+    <h1>A snapshot is not a backup.<br>It’s a scheduling primitive.</h1>
+    <p class="dek">What 150 ms restore, 97.6% page sharing, and fork restores change about how agents can retry, branch, and resume.</p>
+    <div class="byline"><b>Mohammed Boukaba</b><span>·</span><time>December 1, 2026</time><span>·</span><span>5 min read</span></div>
+  </header>
+  <div class="prose">
+<p>Everyone benchmarks how fast a sandbox boots.</p>
+<p>Almost nobody benchmarks the state the agent lost when it died.</p>
+<p>That is the part I keep coming back to. A filesystem commit captures files. It does not capture the process that was halfway through a plan, the tool call it was waiting on, or the branch it had already ruled out. You restart the agent, rehydrate context, and hope the model takes the same path again.</p>
+<p>A VM memory snapshot captures the guest: memory, device state, and rootfs. Restore is not a cold boot. The process continues.</p>
+<h2>A filesystem commit remembers paths, not a process</h2>
+<p>Filesystem state is necessary, but it is not sufficient for an agent. The interesting state is often in memory: a partially built plan, a retry counter, a connection, a parser halfway through a document.</p>
+<p>If your unit of recovery is a filesystem, every recovery becomes a re-execution. That is expensive, and it is nondeterministic. The model may choose differently the second time.</p>
+<h2>What a memory snapshot captures</h2>
+<p>Pullrun captures guest memory, device state, and the rootfs as AES-256-GCM artifacts. Memory is cut into 64 KiB content-addressed pages, so unchanged pages are stored once.</p>
+<p>The result is a snapshot you can restore — or fork — without rebuilding the process from a prompt.</p>
+<h2>The measurements</h2>
+<p>On a Linux KVM host with a 512 MiB guest:</p>
+<ul>
+<li><strong>8,192 logical 64 KiB pages</strong> describe the guest memory.</li>
+<li>The first snapshot stored <strong>441 unique pages</strong> — 27.6 MiB.</li>
+<li>A second, identical VM wrote <strong>194 new pages</strong>; <strong>97.6%</strong> of pages were reused.</li>
+<li><strong>Normal restore: 153 ms.</strong></li>
+<li><strong>9 concurrent forks: 142–483 ms each.</strong></li>
+</ul>
+<p>The 441 and 194 numbers are different measurements. 441 is the total unique page count in the first snapshot. 194 is what the second snapshot newly wrote. The reuse is (8192 − 194) / 8192.</p>
+<h2>The dedup is the point</h2>
+<p>Without deduplication, every fork copies another 512 MiB of memory. With it, the Nth fork reads the same pages. Storage stops scaling with the number of forks.</p>
+<p>That changes the scheduling question. Instead of “restart the agent and retry,” you can branch at a decision point: one fork tries tool A, one tries tool B, and you keep the trace that worked. A snapshot becomes a scheduling primitive, not a backup artifact.</p>
+<h2>The limits, stated plainly</h2>
+<ul>
+<li><strong>Key custody:</strong> AES-256-GCM at rest, but the key currently sits next to the store. No KMS/HSM yet.</li>
+<li><strong>Guest identity:</strong> forks inherit IP, MAC, entropy, and clock. Each gets an isolated tap/bridge, but not a new identity.</li>
+<li><strong>Capture model:</strong> storage-incremental dedup, not a capture-time delta. Taking the snapshot still takes time.</li>
+<li><strong>Format coupling:</strong> Firecracker snapshot state is version-bound.</li>
+<li><strong>Secrets:</strong> snapshots contain guest memory, so they inherit whatever secrets were in it.</li>
+</ul>
+<p>A snapshot is not a backup. It is a point-in-time execution state with a specific threat model. Treat it that way.</p>
+<h2>The question</h2>
+<p>If restoring a running agent cost ~150 ms, what would you branch?</p>
+<div class="callout"><p><b>Part 3 of a series.</b> Part 1: <a href="/blog/images-as-a-dag/">images as a DAG, not a filesystem</a>. Part 2: <a href="/blog/one-node-pulls/">one node pulls, the rest sync</a>.</p></div>
+  </div>
+  <div class="article-end"><div class="tags"><span class="tag">Snapshots</span><span class="tag">Firecracker</span><span class="tag">Page dedup</span><span class="tag">Agents</span></div><a href="/blog/">All writing ↗</a></div>
+  <nav class="post-nav" aria-label="Article navigation"><a href="/blog/one-node-pulls/"><span class="lab">Previous</span><span class="t">One node pulls. The other nine shouldn’t have to.</span></a><a href="/blog/agents-need-kernel-isolation/"><span class="lab">Next</span><span class="t">Your AI agent is executing arbitrary code.</span></a></nav>
+  <div class="cta-line"><p>Run the runtime, not another stack.</p><a href="/index.html#install">Install Pullrun ↗</a></div>
+  <div class="author"><div><b>Mohammed Boukaba</b><p>AI infrastructure and systems engineer. Creator of Pullrun and Rune. Rust, Go, Firecracker, Kubernetes.</p></div><a href="https://github.com/pullrun/pullrun">GitHub ↗</a></div>
+</article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <p>One runtime for every agent task. OCI-native, VM isolation for untrusted code, open source.</p>
+      </div>
+      <div class="footer-cols">
+        <div><b>Product</b><a href="/index.html#architecture">Architecture</a><a href="/index.html#use-cases">Use cases</a><a href="/index.html#benchmarks">Benchmarks</a><a href="/index.html#install">Install</a></div>
+        <div><b>Developers</b><a href="/blog/">Blog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs">Documentation</a><a href="https://github.com/pullrun/pullrun">GitHub</a><a href="https://github.com/pullrun/pullrun/releases">Releases</a></div>
+        <div><b>Trust</b><a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md">Security status</a><a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md">Audit scope</a><a href="https://github.com/pullrun/pullrun/blob/main/LICENSE">Apache-2.0</a></div>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2026 Pullrun</span><span>Built with Rust + Go · no daemon</span><span><a href="/blog/">Writing</a></span></div>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/blog/blog.js"></script>
+</body>
+</html>

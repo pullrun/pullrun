@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>One node pulls. The other nine shouldn’t have to. — Pullrun</title>
+<meta name="description" content="Content-addressed distribution, Bloom filters, and what happens to trust when the hash is the proof.">
+<link rel="canonical" href="https://pullrun.dev/blog/one-node-pulls/">
+<meta property="og:url" content="https://pullrun.dev/blog/one-node-pulls/">
+<meta property="og:title" content="One node pulls. The other nine shouldn’t have to. — Pullrun">
+<meta property="og:description" content="Content-addressed distribution, Bloom filters, and what happens to trust when the hash is the proof.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pullrun.dev/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="One node pulls. The other nine shouldn’t have to. — Pullrun">
+<meta name="twitter:description" content="Content-addressed distribution, Bloom filters, and what happens to trust when the hash is the proof.">
+<meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
+<meta name="theme-color" content="#f4f1ea">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pullrun writing" href="/blog/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/blog/blog.css">
+<script>
+(function(){try{var s=localStorage.getItem('pullrun-theme');var d=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',s||d)}catch(e){}})();
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","headline":"One node pulls. The other nine shouldn’t have to.","description":"Content-addressed distribution, Bloom filters, and what happens to trust when the hash is the proof.","author":{"@type":"Person","name":"Mohammed Boukaba"},"publisher":{"@type":"Organization","name":"Pullrun"},"mainEntityOfPage":"https://pullrun.dev/blog/one-node-pulls/"}
+</script>
+
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Pullrun home">
+      <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+      <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html#architecture">Architecture</a>
+      <a href="/index.html#use-cases">Use cases</a>
+      <a href="/index.html#demo">Terminal</a>
+      <a href="/index.html#benchmarks">Benchmarks</a>
+      <a href="/blog/" aria-current="page">Blog</a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs</a>
+      <a href="/index.html#enterprise">Enterprise</a>
+      <a class="nav-cta" href="/index.html#install">Install ↘</a>
+    </nav>
+    <div class="header-tools">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">◐</button>
+      <button class="icon-btn menu-btn" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">☰</button>
+    </div>
+  </div>
+  <div class="mobile-menu" id="mobile-menu">
+    <div class="wrap">
+      <a href="/index.html#architecture">Architecture <span>↘</span></a>
+      <a href="/index.html#use-cases">Use cases <span>↘</span></a>
+      <a href="/index.html#demo">Terminal <span>↘</span></a>
+      <a href="/index.html#benchmarks">Benchmarks <span>↘</span></a>
+      <a href="/blog/">Blog <span>↘</span></a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs <span>↗</span></a>
+      <a href="/index.html#install">Install <span>↘</span></a>
+    </div>
+  </div>
+</header>
+<main id="main-content">
+<article class="article">
+  <header class="article-header">
+    <p class="kicker">Writing <span class="sep">/</span> Part 2 · Distribution</p>
+    <h1>One node pulls.<br>The other nine shouldn’t have to.</h1>
+    <p class="dek">Content-addressed distribution, Bloom filters, and what happens to trust when the hash is the proof.</p>
+    <div class="byline"><b>Mohammed Boukaba</b><span>·</span><time>November 2026</time><span>·</span><span>6 min read</span></div>
+  </header>
+  <div class="prose">
+<p>For years, image distribution looked like this:</p>
+<p><strong>N nodes. Same image. N independent pulls from the same registry.</strong></p>
+<p>We normalized it. Cache proxies. Pull-through mirrors. Rate-limit retries. Backoff. A whole layer of infrastructure added to absorb a question nobody asked:</p>
+<blockquote><p>If two machines already store the same content, why is a registry involved at all?</p></blockquote>
+<h2>The default we stopped questioning</h2>
+<p>A registry is an origin, not a distribution protocol. But most clusters use it as both. Ten nodes need the same 2 GB image, so ten nodes pull 2 GB. The registry serves the same bytes ten times, the network carries them ten times, and the operator pays for the same transfer ten times.</p>
+<p>Pull-through caches help. They move the duplication to a local cache, but they still make the cache the source for every node. The cache becomes another authority to operate, secure, and scale.</p>
+<p>Content addressing suggests a different shape.</p>
+<h2>If content is identity, “what do you have?” is a set</h2>
+<p>In Pullrun, every image is a content-addressed DAG. A node’s inventory is a set of hashes, not a file listing.</p>
+<p>Set comparison has a data structure: a Bloom filter.</p>
+<p>The exchange is small:</p>
+<ul>
+<li>Node A sends a Bloom filter of its digests — kilobytes, not gigabytes.</li>
+<li>Node B computes the delta: only what A is missing.</li>
+<li>A transfers the missing blocks.</li>
+<li>Every received block is verified against its hash before acceptance.</li>
+</ul>
+<p>The Bloom filter is probabilistic, so it can produce false positives. A false positive means A might be told it has something it does not; the protocol still has to handle that. The win is that the common case — most blocks already present — becomes a tiny message instead of a full transfer.</p>
+<h2>Trust becomes unnecessary — for the content</h2>
+<p>Distribution usually means trust. You trust the mirror. You trust the proxy. You trust the peer.</p>
+<p>Here, the transport can lie and the content still cannot. A block is accepted only if its hash matches. A peer can send garbage; the receiver rejects it. A peer can claim to have a block; the receiver verifies.</p>
+<p>A hash is not a promise. It is a proof.</p>
+<p>That does not remove every trust decision. The registry is still an authority for the original manifest and for authenticity. The hash proves integrity, not that the image is one you intended to run. Signature policy and provenance still matter. The claim is narrower: <strong>you do not have to trust a peer for the bytes.</strong></p>
+<h2>The registry changes job</h2>
+<p>The registry stops being the source of every byte. It becomes the seed, the origin, the fallback.</p>
+<p>That is a different job, with different scaling properties. The first node in a cluster pulls from the registry. The rest sync the delta. The registry handles authority and cold start, not the steady-state fan-out.</p>
+<h2>The bill</h2>
+<p>P2P carries baggage, and I would rather state it than hide it.</p>
+<ul>
+<li><strong>Network reality.</strong> Port blocking and NAT traversal are real. Not every pair of nodes can talk directly.</li>
+<li><strong>Operational conversations.</strong> “Is this BitTorrent?” is a question security teams will ask. You need an answer before deployment.</li>
+<li><strong>Eventually consistent state.</strong> Gossip is not a transactional directory. Sometimes the delta is incomplete and the registry is the fallback.</li>
+<li><strong>LAN assumptions.</strong> mDNS discovery does not cross VLANs. LAN-first is a real constraint, not a footnote.</li>
+<li><strong>The registry is not gone.</strong> Content-addressed peers give you a cache hierarchy, not a replacement for authority.</li>
+</ul>
+<p>This is why “kill the registry” is the wrong framing. The interesting question is where central pulling stops making sense, and who pays for that decision today.</p>
+<h2>The question</h2>
+<p>At what cluster size does centralized pulling stop making sense — and who pays for that decision today?</p>
+<p>That is the direction I’m exploring with Pullrun.</p>
+<div class="callout"><p><b>Part 2 of a series.</b> Part 1: <a href="/blog/images-as-a-dag/">images as a DAG, not a filesystem</a>. Part 3: <a href="/blog/snapshots-are-not-backups/">a snapshot is a scheduling primitive</a>.</p></div>
+  </div>
+  <div class="article-end"><div class="tags"><span class="tag">Distribution</span><span class="tag">P2P</span><span class="tag">Bloom filters</span><span class="tag">Cloud native</span></div><a href="/blog/">All writing ↗</a></div>
+  <nav class="post-nav" aria-label="Article navigation"><a href="/blog/images-as-a-dag/"><span class="lab">Previous</span><span class="t">Container images are not filesystems.</span></a><a href="/blog/snapshots-are-not-backups/"><span class="lab">Next</span><span class="t">A snapshot is not a backup.</span></a></nav>
+  <div class="cta-line"><p>Run the runtime, not another stack.</p><a href="/index.html#install">Install Pullrun ↗</a></div>
+  <div class="author"><div><b>Mohammed Boukaba</b><p>AI infrastructure and systems engineer. Creator of Pullrun and Rune. Rust, Go, Firecracker, Kubernetes.</p></div><a href="https://github.com/pullrun/pullrun">GitHub ↗</a></div>
+</article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <p>One runtime for every agent task. OCI-native, VM isolation for untrusted code, open source.</p>
+      </div>
+      <div class="footer-cols">
+        <div><b>Product</b><a href="/index.html#architecture">Architecture</a><a href="/index.html#use-cases">Use cases</a><a href="/index.html#benchmarks">Benchmarks</a><a href="/index.html#install">Install</a></div>
+        <div><b>Developers</b><a href="/blog/">Blog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs">Documentation</a><a href="https://github.com/pullrun/pullrun">GitHub</a><a href="https://github.com/pullrun/pullrun/releases">Releases</a></div>
+        <div><b>Trust</b><a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md">Security status</a><a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md">Audit scope</a><a href="https://github.com/pullrun/pullrun/blob/main/LICENSE">Apache-2.0</a></div>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2026 Pullrun</span><span>Built with Rust + Go · no daemon</span><span><a href="/blog/">Writing</a></span></div>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/blog/blog.js"></script>
+</body>
+</html>

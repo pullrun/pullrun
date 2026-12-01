@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Container images are not filesystems — Pullrun</title>
+<meta name="description" content="Why Pullrun stores OCI content as a content-addressed DAG, and what that changes about snapshots, deduplication, and distribution.">
+<link rel="canonical" href="https://pullrun.dev/blog/images-as-a-dag/">
+<meta property="og:url" content="https://pullrun.dev/blog/images-as-a-dag/">
+<meta property="og:title" content="Container images are not filesystems — Pullrun">
+<meta property="og:description" content="Why Pullrun stores OCI content as a content-addressed DAG, and what that changes about snapshots, deduplication, and distribution.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pullrun.dev/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Container images are not filesystems — Pullrun">
+<meta name="twitter:description" content="Why Pullrun stores OCI content as a content-addressed DAG, and what that changes about snapshots, deduplication, and distribution.">
+<meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
+<meta name="theme-color" content="#f4f1ea">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pullrun writing" href="/blog/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/blog/blog.css">
+<script>
+(function(){try{var s=localStorage.getItem('pullrun-theme');var d=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',s||d)}catch(e){}})();
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","headline":"Container images are not filesystems. We stopped pretending they were.","description":"Why Pullrun stores OCI content as a content-addressed DAG, and what that changes about snapshots, deduplication, and distribution.","author":{"@type":"Person","name":"Mohammed Boukaba"},"publisher":{"@type":"Organization","name":"Pullrun"},"mainEntityOfPage":"https://pullrun.dev/blog/images-as-a-dag/"}
+</script>
+
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Pullrun home">
+      <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+      <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html#architecture">Architecture</a>
+      <a href="/index.html#use-cases">Use cases</a>
+      <a href="/index.html#demo">Terminal</a>
+      <a href="/index.html#benchmarks">Benchmarks</a>
+      <a href="/blog/" aria-current="page">Blog</a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs</a>
+      <a href="/index.html#enterprise">Enterprise</a>
+      <a class="nav-cta" href="/index.html#install">Install ↘</a>
+    </nav>
+    <div class="header-tools">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">◐</button>
+      <button class="icon-btn menu-btn" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">☰</button>
+    </div>
+  </div>
+  <div class="mobile-menu" id="mobile-menu">
+    <div class="wrap">
+      <a href="/index.html#architecture">Architecture <span>↘</span></a>
+      <a href="/index.html#use-cases">Use cases <span>↘</span></a>
+      <a href="/index.html#demo">Terminal <span>↘</span></a>
+      <a href="/index.html#benchmarks">Benchmarks <span>↘</span></a>
+      <a href="/blog/">Blog <span>↘</span></a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs <span>↗</span></a>
+      <a href="/index.html#install">Install <span>↘</span></a>
+    </div>
+  </div>
+</header>
+<main id="main-content">
+<article class="article">
+  <header class="article-header">
+    <p class="kicker">Writing <span class="sep">/</span> Part 1 · Storage</p>
+    <h1>Container images are not filesystems.<br>We stopped pretending they were.</h1>
+    <p class="dek">A container image is an immutable, versioned graph — not a directory tree. Changing the primary storage model changes snapshots, deduplication, and distribution.</p>
+    <div class="byline"><b>Mohammed Boukaba</b><span>·</span><time>November 2026</time><span>·</span><span>6 min read</span></div>
+  </header>
+  <div class="prose">
+<p>For a long time, I optimized OverlayFS.</p>
+<p>Mount performance. Copy-on-write. Layer deduplication. Snapshot management. I got good at it. I could explain why a particular mount was slow, and usually make it faster.</p>
+<p>Then I asked a question I couldn’t un-ask: why is container storage a filesystem problem at all?</p>
+<h2>The question I couldn’t un-ask</h2>
+<p>Container images are immutable. They are versioned. They are shared across machines and referenced by digest. They are moved, cached, and deduplicated.</p>
+<p>That is not really a filesystem. That is a graph of immutable data.</p>
+<p>Filesystems are optimized for mutation: create, write, rename, delete, own, permission, mount. A container image mostly does none of that. It gets built once, addressed by content, and read many times. The filesystem abstraction is still useful at the execution boundary — a process needs files — but it is a poor primary model for the image itself.</p>
+<h2>What the filesystem model is actually good at</h2>
+<p>I want to be careful here, because “filesystems are wrong” is a bad argument.</p>
+<p>Filesystems have decades of optimization and an enormous ecosystem. Every tool understands a path. Every debugger, every backup agent, every security scanner, every kernel interface is built around files. OverlayFS made containers practical because it let a read-only image become a writable root in a way that the kernel already understood.</p>
+<p>That is a real advantage. It is not a reason to make the filesystem the source of truth.</p>
+<h2>The model we chose</h2>
+<p>In Pullrun, OCI content is stored as a content-addressed DAG. A hash identifies content, not a path. Layers are nodes. Manifests reference other nodes. The image is a graph, and the graph is the identity.</p>
+<p>The store does not extract layers into an overlay directory. It keeps content as-is, addressed by hash, and materializes a per-workload rootfs view at execution time. OverlayFS can still appear as a confined runtime view, but it is no longer the store.</p>
+<p>That sounds like an implementation detail. It isn’t.</p>
+<h2>What changes</h2>
+<ul>
+<li><strong>Snapshots become references to a state.</strong> A snapshot does not need to copy a filesystem tree to describe it.</li>
+<li><strong>Rollback becomes following references.</strong> The old state still exists if the content still exists.</li>
+<li><strong>Deduplication comes from identity.</strong> Two workloads sharing a layer share the content, not a copied directory.</li>
+<li><strong>Sharing becomes natural.</strong> If two machines need the same bytes, they can identify them by the same hash.</li>
+<li><strong>Storage starts to look like networking.</strong> Once content is immutable and addressable, distribution becomes a set problem.</li>
+</ul>
+<p>That last point is the one that surprised me. I started thinking about storage and ended up thinking about distribution. If a peer can describe what it has as a set of hashes, another peer can compute the difference. A registry stops being the only path for every byte.</p>
+<h2>The trade-off</h2>
+<p>A DAG is less familiar than a filesystem.</p>
+<p>Existing tools do not understand it. Operators cannot <code>ls</code> their way through it. Debugging requires new mental models. The abstraction has to earn its complexity every day, and there are cases where a plain filesystem is the right answer.</p>
+<p>Filesystems also benefit from decades of hardening. Replacing the primary model means taking responsibility for garbage collection, integrity, concurrency, and failure modes that the kernel used to own.</p>
+<p>This is not a free win. It is a trade.</p>
+<h2>The open question</h2>
+<p>The interesting question is not “can we replace filesystems?”</p>
+<p>It is: <strong>where does a content-addressed model make enough sense that the trade-off is worth taking?</strong></p>
+<p>For immutable OCI images, I think the answer is clearly yes. For a database, probably not. For a build cache, maybe. The boundary is the interesting part.</p>
+<div class="callout"><p><b>Part 1 of a series.</b> Next: if two nodes already store the same content, why is a registry involved in every pull? <a href="/blog/one-node-pulls/">Read Part 2 →</a></p></div>
+  </div>
+  <div class="article-end"><div class="tags"><span class="tag">Storage</span><span class="tag">DAG</span><span class="tag">Rust</span><span class="tag">Open source</span></div><a href="/blog/">All writing ↗</a></div>
+  <nav class="post-nav" aria-label="Article navigation"><a href="/blog/one-node-pulls/"><span class="lab">Next</span><span class="t">One node pulls. The other nine shouldn’t have to.</span></a></nav>
+  <div class="cta-line"><p>Run the runtime, not another stack.</p><a href="/index.html#install">Install Pullrun ↗</a></div>
+  <div class="author"><div><b>Mohammed Boukaba</b><p>AI infrastructure and systems engineer. Creator of Pullrun and Rune. Rust, Go, Firecracker, Kubernetes.</p></div><a href="https://github.com/pullrun/pullrun">GitHub ↗</a></div>
+</article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <p>One runtime for every agent task. OCI-native, VM isolation for untrusted code, open source.</p>
+      </div>
+      <div class="footer-cols">
+        <div><b>Product</b><a href="/index.html#architecture">Architecture</a><a href="/index.html#use-cases">Use cases</a><a href="/index.html#benchmarks">Benchmarks</a><a href="/index.html#install">Install</a></div>
+        <div><b>Developers</b><a href="/blog/">Blog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs">Documentation</a><a href="https://github.com/pullrun/pullrun">GitHub</a><a href="https://github.com/pullrun/pullrun/releases">Releases</a></div>
+        <div><b>Trust</b><a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md">Security status</a><a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md">Audit scope</a><a href="https://github.com/pullrun/pullrun/blob/main/LICENSE">Apache-2.0</a></div>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2026 Pullrun</span><span>Built with Rust + Go · no daemon</span><span><a href="/blog/">Writing</a></span></div>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/blog/blog.js"></script>
+</body>
+</html>

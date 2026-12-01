@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>Pullrun writing</title>
+  <link>https://pullrun.dev/blog/</link>
+  <description>Notes on agent sandboxes, storage, distribution, and isolation.</description>
+  <language>en</language>
+  <item>
+    <title>A snapshot is not a backup. It’s a scheduling primitive.</title>
+    <link>https://pullrun.dev/blog/snapshots-are-not-backups/</link>
+    <guid>https://pullrun.dev/blog/snapshots-are-not-backups/</guid>
+    <pubDate>Tue, 01 Dec 2026 00:00:00 +0000</pubDate>
+    <description>What 150 ms restore, 97.6% page sharing, and fork restores change about how agents can retry, branch, and resume.</description>
+  </item>
+  <item>
+    <title>One node pulls. The other nine shouldn’t have to.</title>
+    <link>https://pullrun.dev/blog/one-node-pulls/</link>
+    <guid>https://pullrun.dev/blog/one-node-pulls/</guid>
+    <description>Content-addressed distribution, Bloom filters, and what happens to trust when the hash is the proof.</description>
+  </item>
+  <item>
+    <title>Container images are not filesystems. We stopped pretending they were.</title>
+    <link>https://pullrun.dev/blog/images-as-a-dag/</link>
+    <guid>https://pullrun.dev/blog/images-as-a-dag/</guid>
+    <description>Why Pullrun stores OCI content as a content-addressed DAG, and what that changes about snapshots, deduplication, and distribution.</description>
+  </item>
+  <item>
+    <title>Your AI agent is executing arbitrary code. Standard containers aren’t enough.</title>
+    <link>https://pullrun.dev/blog/agents-need-kernel-isolation/</link>
+    <guid>https://pullrun.dev/blog/agents-need-kernel-isolation/</guid>
+    <pubDate>Mon, 10 Aug 2026 00:00:00 +0000</pubDate>
+    <description>The shared-kernel gap, the VM tax, and why isolation should be a per-workload choice instead of one default.</description>
+  </item>
+</channel>
+</rss>

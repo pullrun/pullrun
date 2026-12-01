@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Your AI agent is executing arbitrary code — Pullrun</title>
+<meta name="description" content="The shared-kernel gap, the VM tax, and why isolation should be a per-workload choice instead of one default.">
+<link rel="canonical" href="https://pullrun.dev/blog/agents-need-kernel-isolation/">
+<meta property="og:url" content="https://pullrun.dev/blog/agents-need-kernel-isolation/">
+<meta property="og:title" content="Your AI agent is executing arbitrary code — Pullrun">
+<meta property="og:description" content="The shared-kernel gap, the VM tax, and why isolation should be a per-workload choice instead of one default.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="https://pullrun.dev/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Your AI agent is executing arbitrary code — Pullrun">
+<meta name="twitter:description" content="The shared-kernel gap, the VM tax, and why isolation should be a per-workload choice instead of one default.">
+<meta name="twitter:image" content="https://pullrun.dev/og-image.jpg">
+<meta name="theme-color" content="#f4f1ea">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="alternate" type="application/rss+xml" title="Pullrun writing" href="/blog/feed.xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/blog/blog.css">
+<script>
+(function(){try{var s=localStorage.getItem('pullrun-theme');var d=window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.setAttribute('data-theme',s||d)}catch(e){}})();
+</script>
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"BlogPosting","headline":"Your AI agent is executing arbitrary code. Standard containers aren’t enough.","description":"The shared-kernel gap, the VM tax, and why isolation should be a per-workload choice instead of one default.","author":{"@type":"Person","name":"Mohammed Boukaba"},"publisher":{"@type":"Organization","name":"Pullrun"},"datePublished":"2026-08-10","mainEntityOfPage":"https://pullrun.dev/blog/agents-need-kernel-isolation/"}
+</script>
+
+</head>
+<body>
+<a class="skip" href="#main-content">Skip to content</a>
+<div class="progress" aria-hidden="true"><span></span></div>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Pullrun home">
+      <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+      <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" fetchpriority="high">
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/index.html#architecture">Architecture</a>
+      <a href="/index.html#use-cases">Use cases</a>
+      <a href="/index.html#demo">Terminal</a>
+      <a href="/index.html#benchmarks">Benchmarks</a>
+      <a href="/blog/" aria-current="page">Blog</a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs</a>
+      <a href="/index.html#enterprise">Enterprise</a>
+      <a class="nav-cta" href="/index.html#install">Install ↘</a>
+    </nav>
+    <div class="header-tools">
+      <button class="icon-btn" id="theme-toggle" type="button" aria-label="Toggle theme" title="Toggle theme">◐</button>
+      <button class="icon-btn menu-btn" id="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mobile-menu">☰</button>
+    </div>
+  </div>
+  <div class="mobile-menu" id="mobile-menu">
+    <div class="wrap">
+      <a href="/index.html#architecture">Architecture <span>↘</span></a>
+      <a href="/index.html#use-cases">Use cases <span>↘</span></a>
+      <a href="/index.html#demo">Terminal <span>↘</span></a>
+      <a href="/index.html#benchmarks">Benchmarks <span>↘</span></a>
+      <a href="/blog/">Blog <span>↘</span></a>
+      <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs <span>↗</span></a>
+      <a href="/index.html#install">Install <span>↘</span></a>
+    </div>
+  </div>
+</header>
+<main id="main-content">
+<article class="article">
+  <header class="article-header">
+    <p class="kicker">Writing <span class="sep">/</span> Isolation</p>
+    <h1>Your AI agent is executing<br>arbitrary code.<br>Standard containers aren’t enough.</h1>
+    <p class="dek">The shared-kernel gap, the VM tax, and why isolation should be a per-workload choice instead of one default.</p>
+    <div class="byline"><b>Mohammed Boukaba</b><span>·</span><time>August 10, 2026</time><span>·</span><span>7 min read</span></div>
+  </header>
+  <div class="prose">
+<p>In my last post, I argued that Docker is too heavy and too operationally complex to be the default runtime for modern AI agents.</p>
+<p>This post is about the harder half of that argument: if an agent runs on the host, it is a security incident waiting to happen. If it runs in a standard container, it shares the host kernel. One kernel bug or overlayfs escape and the agent has the host.</p>
+<p>Traditional VMs fix the kernel boundary, but they bring a different tax: image pipelines, AMI builds, and boot times measured in seconds. An agent task that times out before the sandbox is ready is not a workload. It is a queue.</p>
+<p>Agents need kernel isolation at container speed. That is the gap Pullrun was built to fill.</p>
+<h2>The shared-kernel problem</h2>
+<p>Containers are a process isolation mechanism. Namespaces, cgroups, seccomp, capabilities, and LSMs constrain what a process can see and do. They do not give it a separate kernel.</p>
+<p>That is an acceptable trade for trusted application code. It is a bad trade for untrusted code generated by a model. The threat model is different: the code is not just buggy, it may be adversarial, and the model that produced it can be manipulated.</p>
+<p>You can harden a container. You can drop capabilities, use a read-only root, apply seccomp, and avoid mounting the Docker socket. Those are good defaults. They are still a shared-kernel boundary.</p>
+<h2>The VM tax</h2>
+<p>VMs give you the boundary. The old operational cost was the image pipeline: build a VM image, maintain a Packer template, publish an AMI, wait for the VM to boot, then get to the actual task.</p>
+<p>For a long-running service, that cost amortizes. For an agent task that lives for seconds, it dominates.</p>
+<p>Pullrun’s bet is that the VM image pipeline is unnecessary if the runtime can use the OCI image directly. The same image that runs in a container becomes the rootfs for a Firecracker or Apple Silicon VM. There is no separate VM build step.</p>
+<h2>Isolation tiers, not one default</h2>
+<p>The useful framing is not “VMs are secure, containers are insecure.” It is a tier choice:</p>
+<ul>
+<li><strong>Containers:</strong> trusted workloads where density and startup matter more than a separate kernel.</li>
+<li><strong>Firecracker / Apple VMs:</strong> untrusted code that needs a kernel boundary.</li>
+<li><strong>Sandbox groups:</strong> many concurrent sandboxes inside one VM when the isolation boundary is the group, not every task.</li>
+</ul>
+<p>The image stays the same. The isolation level is a property of the workload, not a separate packaging system.</p>
+<h2>What Pullrun actually does</h2>
+<p>Pullrun boots a standard OCI image as a Firecracker microVM on Linux or an Apple Silicon VM on macOS. The measured cold boot is 200–500 ms; a warm pool is around 200 ms. The container backend is still there for trusted workloads.</p>
+<p>There is no background daemon. The CLI and runtime are roughly 20 MB stripped. Agents can drive the runtime through a native MCP server, or through the CLI, gRPC API, CRI, and Python/TypeScript SDKs.</p>
+<p>That last part matters for agents: the runtime is not just a process launcher. It is an API an agent can call to boot, exec, inspect, snapshot, and tear down a sandbox.</p>
+<h2>What this does not solve</h2>
+<p>I do not claim “no escape.” Firecracker is a strong boundary, but it is software, and the host kernel, the snapshot loader, and the device model remain attack surface. No formal guarantee comes with a README.</p>
+<p>Other limits are equally specific:</p>
+<ul>
+<li>Containers are a <strong>trusted tier</strong>, not an untrusted-code sandbox.</li>
+<li>Egress policy is <strong>opt-in</strong> with <code>--egress-deny</code>; without it, networking is allow-all.</li>
+<li>Rootless egress enforcement is still blocked by a namespace-privilege problem.</li>
+<li>Explicit secret mounts can still put secrets inside the workload, and snapshots contain guest memory.</li>
+<li>The third-party audit is scoped, not completed.</li>
+</ul>
+<p>Those are not footnotes. They are the boundary of the claim.</p>
+<h2>The question</h2>
+<p>If you are running model-generated code, what is your actual isolation boundary today — and what would you give up to make it a separate kernel?</p>
+<div class="callout"><p><b>Related:</b> <a href="/blog/snapshots-are-not-backups/">why a memory snapshot is a scheduling primitive</a> — and what 150 ms restore changes about retries.</p></div>
+  </div>
+  <div class="article-end"><div class="tags"><span class="tag">AI agents</span><span class="tag">Firecracker</span><span class="tag">Isolation</span><span class="tag">Security</span></div><a href="/blog/">All writing ↗</a></div>
+  <nav class="post-nav" aria-label="Article navigation"><a href="/blog/snapshots-are-not-backups/"><span class="lab">Previous</span><span class="t">A snapshot is not a backup.</span></a><a href="/blog/"><span class="lab">Next</span><span class="t">All writing</span></a></nav>
+  <div class="cta-line"><p>Run the runtime, not another stack.</p><a href="/index.html#install">Install Pullrun ↗</a></div>
+  <div class="author"><div><b>Mohammed Boukaba</b><p>AI infrastructure and systems engineer. Creator of Pullrun and Rune. Rust, Go, Firecracker, Kubernetes.</p></div><a href="https://github.com/pullrun/pullrun">GitHub ↗</a></div>
+</article>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <img class="logo-light" src="/logo-nav-light.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <img class="logo-dark" src="/logo-nav.crop.png" alt="Pullrun" width="150" height="40" loading="lazy">
+        <p>One runtime for every agent task. OCI-native, VM isolation for untrusted code, open source.</p>
+      </div>
+      <div class="footer-cols">
+        <div><b>Product</b><a href="/index.html#architecture">Architecture</a><a href="/index.html#use-cases">Use cases</a><a href="/index.html#benchmarks">Benchmarks</a><a href="/index.html#install">Install</a></div>
+        <div><b>Developers</b><a href="/blog/">Blog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs">Documentation</a><a href="https://github.com/pullrun/pullrun">GitHub</a><a href="https://github.com/pullrun/pullrun/releases">Releases</a></div>
+        <div><b>Trust</b><a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md">Security status</a><a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md">Audit scope</a><a href="https://github.com/pullrun/pullrun/blob/main/LICENSE">Apache-2.0</a></div>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2026 Pullrun</span><span>Built with Rust + Go · no daemon</span><span><a href="/blog/">Writing</a></span></div>
+  </div>
+</footer>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/blog/blog.js"></script>
+</body>
+</html>

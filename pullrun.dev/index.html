@@ -6,6 +6,7 @@
 <title>Pullrun — One runtime for every agent task</title>
 <meta name="description" content="Run untrusted agent workloads in Firecracker or Apple microVMs, trusted workloads in containers. Any OCI image, same API, ~150 ms memory restore, no daemon.">
 <link rel="canonical" href="https://pullrun.dev/">
+<link rel="alternate" type="application/rss+xml" title="Pullrun writing" href="/blog/feed.xml">
 <meta property="og:url" content="https://pullrun.dev/">
 <meta property="og:title" content="Pullrun — One runtime for every agent task">
 <meta property="og:description" content="VM isolation for untrusted agent workloads; containers for trusted ones. Any OCI image, ~150 ms memory restore, native MCP and CRI.">
@@ -323,6 +324,13 @@ tr:hover td{background:var(--surface)}
 .lane b{display:block;font-size:.86rem;margin-bottom:4px}
 .lane span{font-size:.74rem;color:var(--muted)}
 
+.writing-links{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.writing-links a{display:flex;flex-direction:column;gap:8px;padding:22px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface);min-height:190px;transition:background .18s}
+.writing-links a:hover{background:var(--surface-2)}
+.writing-links .wn{font-family:var(--mono);font-size:.64rem;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
+.writing-links b{font-size:1rem;line-height:1.25;letter-spacing:-.015em;font-weight:600}
+.writing-links span{font-size:.78rem;color:var(--muted);line-height:1.5}
+.writing-links .go{margin-top:auto;font-family:var(--mono);font-size:.66rem;color:var(--ink)}
 /* install */
 .install-tabs{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--surface)}
 .install-tabs .tab-panel{padding:16px}
@@ -391,6 +399,7 @@ tr:hover td{background:var(--surface)}
   .proof-item .v{font-size:1.08rem}
   .cases{grid-template-columns:1fr}
   .case{min-height:auto}
+  .writing-links{grid-template-columns:1fr}
   .progression{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:.64rem}
   .progression span:not(:last-child)::after,.progression button:not(:last-child)::after{display:none}
   .viz-row{grid-template-columns:105px 1fr 82px;gap:8px}
@@ -444,6 +453,7 @@ tr:hover td{background:var(--surface)}
       <a href="#use-cases">Use cases</a>
       <a href="#demo">Terminal</a>
       <a href="#benchmarks">Benchmarks</a>
+      <a href="/blog/">Blog</a>
       <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs</a>
       <a href="#enterprise">Enterprise</a>
       <a class="nav-cta" href="#install">Install <span class="arrow">↘</span></a>
@@ -459,6 +469,7 @@ tr:hover td{background:var(--surface)}
       <a href="#use-cases">Use cases <span class="arrow">↘</span></a>
       <a href="#demo">Terminal <span class="arrow">↘</span></a>
       <a href="#benchmarks">Benchmarks <span class="arrow">↘</span></a>
+      <a href="/blog/">Blog <span class="arrow">↘</span></a>
       <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs <span class="arrow">↗</span></a>
       <a href="#enterprise">Enterprise <span class="arrow">↘</span></a>
       <a href="#install">Install <span class="arrow">↘</span></a>
@@ -775,6 +786,21 @@ pullrun-vm       pullrun-vm
     </div>
   </section>
 
+  <section class="section" id="writing">
+    <div class="wrap">
+      <div class="section-head">
+        <div><p class="kicker"><span class="num">—</span> Writing</p><h2>Notes from the runtime.</h2></div>
+        <p class="lede">Longer technical writing on storage, distribution, isolation, and the state an agent leaves behind. Including the trade-offs.</p>
+      </div>
+      <div class="writing-links">
+        <a href="/blog/snapshots-are-not-backups/"><span class="wn">Part 3 · State</span><b>A snapshot is not a backup. It’s a scheduling primitive.</b><span>What 150 ms restore and 97.6% page sharing change about agent retries and forks.</span><span class="go">Read article ↗</span></a>
+        <a href="/blog/one-node-pulls/"><span class="wn">Part 2 · Distribution</span><b>One node pulls. The other nine shouldn’t have to.</b><span>Bloom filters, deltas, and what happens to trust when the hash is the proof.</span><span class="go">Read article ↗</span></a>
+        <a href="/blog/images-as-a-dag/"><span class="wn">Part 1 · Storage</span><b>Container images are not filesystems.</b><span>Why we stopped treating immutable OCI content as an overlay directory tree.</span><span class="go">Read article ↗</span></a>
+      </div>
+      <p class="note" style="margin-top:16px"><a href="/blog/" style="color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-family:var(--mono);font-size:.7rem">All writing ↗</a> · <a href="/blog/feed.xml" style="color:var(--faint);text-decoration:underline;text-underline-offset:3px;font-family:var(--mono);font-size:.7rem">RSS</a></p>
+    </div>
+  </section>
+
   <section class="section install" id="install">
     <div class="wrap install-grid">
       <div>
@@ -834,7 +860,7 @@ hello</div><button class="copy" data-copy="#panel-windows .code" type="button">C
       </div>
       <div class="footer-cols">
         <div><b>Product</b><a href="#architecture">Architecture</a><a href="#use-cases">Use cases</a><a href="#benchmarks">Benchmarks</a><a href="#install">Install</a></div>
-        <div><b>Developers</b><a href="https://github.com/pullrun/pullrun/tree/main/docs" target="_blank" rel="noopener">Documentation</a><a href="https://github.com/pullrun/pullrun" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/pullrun/pullrun/releases" target="_blank" rel="noopener">Releases</a><a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></div>
+        <div><b>Developers</b><a href="/blog/">Blog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs" target="_blank" rel="noopener">Documentation</a><a href="https://github.com/pullrun/pullrun" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/pullrun/pullrun/releases" target="_blank" rel="noopener">Releases</a><a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></div>
         <div><b>Trust</b><a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md" target="_blank" rel="noopener">Security status</a><a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md" target="_blank" rel="noopener">Audit scope</a><a href="https://github.com/pullrun/pullrun/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a></div>
       </div>
     </div>
