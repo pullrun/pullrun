@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, RwLock};
 
-use rcgen::{BasicConstraints, Certificate, CertificateParams, DnType, IsCa};
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
+use rcgen::{BasicConstraints, Certificate, CertificateParams, DnType, IsCa, KeyPair};
+use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -61,6 +61,7 @@ impl ResolvesServerCert for HostCertResolver {
 /// Runtime CA and per-host leaf certificate cache.
 pub struct Ca {
     cert: Certificate,
+    key: KeyPair,
     cache: Mutex<HashMap<String, Arc<CertifiedKey>>>,
 }
 
@@ -72,35 +73,36 @@ impl std::fmt::Debug for Ca {
 
 impl Ca {
     pub fn generate() -> Result<Self, String> {
-        let mut params = CertificateParams::new(Vec::new());
+        let mut params = CertificateParams::new(Vec::new()).map_err(|e| e.to_string())?;
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         params
             .distinguished_name
             .push(DnType::CommonName, "Pullrun Egress CA");
-        let cert = Certificate::from_params(params).map_err(|e| e.to_string())?;
+        let key = KeyPair::generate().map_err(|e| e.to_string())?;
+        let cert = params.self_signed(&key).map_err(|e| e.to_string())?;
         Ok(Self {
             cert,
+            key,
             cache: Mutex::new(HashMap::new()),
         })
     }
 
     /// PEM-encoded CA certificate, for mounting into sandboxes.
     pub fn pem(&self) -> String {
-        self.cert.serialize_pem().unwrap_or_default()
+        self.cert.pem()
     }
 
     fn leaf(&self, host: &str) -> Result<Arc<CertifiedKey>, String> {
         if let Some(c) = self.cache.lock().expect("ca cache poisoned").get(host) {
             return Ok(Arc::clone(c));
         }
-        let params = CertificateParams::new(vec![host.to_string()]);
-        let leaf = Certificate::from_params(params).map_err(|e| e.to_string())?;
-        let cert_der = CertificateDer::from(
-            leaf.serialize_der_with_signer(&self.cert)
-                .map_err(|e| e.to_string())?,
-        );
-        let key_der =
-            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(leaf.serialize_private_key_der()));
+        let params = CertificateParams::new(vec![host.to_string()]).map_err(|e| e.to_string())?;
+        let leaf_key = KeyPair::generate().map_err(|e| e.to_string())?;
+        let leaf = params
+            .signed_by(&leaf_key, &self.cert, &self.key)
+            .map_err(|e| e.to_string())?;
+        let cert_der = leaf.der().clone();
+        let key_der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(leaf_key.serialize_der()));
         let signing = rustls::crypto::ring::sign::any_supported_type(&key_der)
             .map_err(|e| format!("leaf signing key: {e}"))?;
         let certified = Arc::new(CertifiedKey::new(vec![cert_der], signing));
