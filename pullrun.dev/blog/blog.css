@@ -148,7 +148,7 @@ code,kbd,pre{font-family:var(--mono)}
 .toast{position:fixed;bottom:18px;left:50%;transform:translate(-50%,20px);background:var(--ink);color:var(--paper);padding:8px 13px;border-radius:2px;font-family:var(--mono);font-size:.68rem;opacity:0;pointer-events:none;transition:.2s;z-index:300}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 
-@media (max-width:900px){
+@media (max-width:1100px){
   .nav{display:none}
   .menu-btn{display:grid}
 }

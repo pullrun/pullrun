@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
 <channel>
-  <title>Pullrun writing</title>
+  <title>Pullrun engineering notes</title>
   <link>https://pullrun.dev/blog/</link>
   <description>Notes on agent sandboxes, storage, distribution, and isolation.</description>
   <language>en</language>

@@ -6,7 +6,7 @@
 <title>Pullrun — One runtime for every agent task</title>
 <meta name="description" content="Run untrusted agent workloads in Firecracker or Apple microVMs, trusted workloads in containers. Any OCI image, same API, ~150 ms memory restore, no daemon.">
 <link rel="canonical" href="https://pullrun.dev/">
-<link rel="alternate" type="application/rss+xml" title="Pullrun writing" href="/blog/feed.xml">
+<link rel="alternate" type="application/rss+xml" title="Pullrun engineering notes" href="/blog/feed.xml">
 <meta property="og:url" content="https://pullrun.dev/">
 <meta property="og:title" content="Pullrun — One runtime for every agent task">
 <meta property="og:description" content="VM isolation for untrusted agent workloads; containers for trusted ones. Any OCI image, ~150 ms memory restore, native MCP and CRI.">
@@ -390,7 +390,7 @@ tr:hover td{background:var(--surface)}
   .demo-nav button{padding:14px;border-right:1px solid var(--line)}
   .demo-nav button:nth-child(2n){border-right:0}
 }
-@media (max-width:900px){
+@media (max-width:1100px){
   .nav{display:none}
   .menu-btn{display:grid}
 }
@@ -458,7 +458,7 @@ tr:hover td{background:var(--surface)}
       <a href="#use-cases">Use cases</a>
       <a href="#demo">Terminal</a>
       <a href="#benchmarks">Benchmarks</a>
-      <a href="/blog/">Blog</a>
+      <a href="/blog/">Engineering notes</a>
       <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs</a>
       <a href="#enterprise">Enterprise</a>
       <a class="nav-cta" href="#install">Install <span class="arrow">↘</span></a>
@@ -475,7 +475,7 @@ tr:hover td{background:var(--surface)}
       <a href="#use-cases">Use cases <span class="arrow">↘</span></a>
       <a href="#demo">Terminal <span class="arrow">↘</span></a>
       <a href="#benchmarks">Benchmarks <span class="arrow">↘</span></a>
-      <a href="/blog/">Blog <span class="arrow">↘</span></a>
+      <a href="/blog/">Engineering notes <span class="arrow">↘</span></a>
       <a href="https://github.com/pullrun/pullrun/tree/main/docs">Docs <span class="arrow">↗</span></a>
       <a href="#enterprise">Enterprise <span class="arrow">↘</span></a>
       <a href="#install">Install <span class="arrow">↘</span></a>
@@ -795,7 +795,7 @@ pullrun-vm       pullrun-vm
   <section class="section" id="writing">
     <div class="wrap">
       <div class="section-head">
-        <div><p class="kicker"><span class="num">—</span> Writing</p><h2>Notes from the runtime.</h2></div>
+        <div><p class="kicker"><span class="num">—</span> Engineering notes</p><h2>Notes from the runtime.</h2></div>
         <p class="lede">Longer technical writing on storage, distribution, isolation, and the state an agent leaves behind. Including the trade-offs.</p>
       </div>
       <div class="writing-links">
@@ -803,7 +803,7 @@ pullrun-vm       pullrun-vm
         <a href="/blog/one-node-pulls/"><span class="wn">Part 2 · Distribution</span><b>One node pulls. The other nine shouldn’t have to.</b><span>Bloom filters, deltas, and what happens to trust when the hash is the proof.</span><span class="go">Read article ↗</span></a>
         <a href="/blog/images-as-a-dag/"><span class="wn">Part 1 · Storage</span><b>Container images are not filesystems.</b><span>Why we stopped treating immutable OCI content as an overlay directory tree.</span><span class="go">Read article ↗</span></a>
       </div>
-      <p class="note" style="margin-top:16px"><a href="/blog/" style="color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-family:var(--mono);font-size:.7rem">All writing ↗</a> · <a href="/blog/feed.xml" style="color:var(--faint);text-decoration:underline;text-underline-offset:3px;font-family:var(--mono);font-size:.7rem">RSS</a></p>
+      <p class="note" style="margin-top:16px"><a href="/blog/" style="color:var(--accent);text-decoration:underline;text-underline-offset:3px;font-family:var(--mono);font-size:.7rem">All engineering notes ↗</a> · <a href="/blog/feed.xml" style="color:var(--faint);text-decoration:underline;text-underline-offset:3px;font-family:var(--mono);font-size:.7rem">RSS</a></p>
     </div>
   </section>
 
@@ -866,7 +866,7 @@ hello</div><button class="copy" data-copy="#panel-windows .code" type="button">C
       </div>
       <div class="footer-cols">
         <div><b>Product</b><a href="#architecture">Architecture</a><a href="#use-cases">Use cases</a><a href="#benchmarks">Benchmarks</a><a href="#install">Install</a></div>
-        <div><b>Developers</b><a href="/blog/">Blog</a><a href="https://github.com/pullrun/pullrun/tree/main/docs" target="_blank" rel="noopener">Documentation</a><a href="https://github.com/pullrun/pullrun" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/pullrun/pullrun/releases" target="_blank" rel="noopener">Releases</a><a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></div>
+        <div><b>Developers</b><a href="/blog/">Engineering notes</a><a href="https://github.com/pullrun/pullrun/tree/main/docs" target="_blank" rel="noopener">Documentation</a><a href="https://github.com/pullrun/pullrun" target="_blank" rel="noopener">GitHub</a><a href="https://github.com/pullrun/pullrun/releases" target="_blank" rel="noopener">Releases</a><a href="https://github.com/pullrun/pullrun/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a></div>
         <div><b>Trust</b><a href="https://github.com/pullrun/pullrun/blob/main/docs/SECURITY_STATUS.md" target="_blank" rel="noopener">Security status</a><a href="https://github.com/pullrun/pullrun/blob/main/docs/AUDIT_SCOPE.md" target="_blank" rel="noopener">Audit scope</a><a href="https://github.com/pullrun/pullrun/blob/main/LICENSE" target="_blank" rel="noopener">Apache-2.0</a></div>
       </div>
     </div>
