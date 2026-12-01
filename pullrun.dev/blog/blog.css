@@ -51,6 +51,11 @@ code,kbd,pre{font-family:var(--mono)}
 .header-tools{display:flex;align-items:center;gap:8px;margin-left:auto}
 .icon-btn{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--line);border-radius:2px;color:var(--muted)}
 .icon-btn:hover{color:var(--ink);border-color:var(--line-strong)}
+.gh-link{color:var(--ink)}
+.gh-link svg{width:18px;height:18px;fill:currentColor}
+.footer-gh{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-family:var(--mono);font-size:.64rem}
+.footer-gh:hover{color:var(--ink)}
+.footer-gh svg{width:14px;height:14px;fill:currentColor}
 .menu-btn{display:none}
 .mobile-menu{display:none;border-bottom:1px solid var(--line);background:var(--surface)}
 .mobile-menu.open{display:block}
