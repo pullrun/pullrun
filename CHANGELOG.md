@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.11.4 — 2026-12-01
+
+- Security: update `rcgen` 0.11.3 → 0.13.2 and `ring` 0.16.20 →
+  0.17.14, clearing GHSA-4p46-pwfr-66x6 / CVE-2025-4432. The lockfile
+  no longer contains `ring 0.16.20`; CA/leaf generation migrated to
+  rcgen 0.13's `KeyPair` API.
+- No runtime feature changes; egress proxy behavior is unchanged.
+
 ## 0.11.3 — 2026-11-23
 
 - `pullrun info` reports snapshot page count/bytes (verified: a 512 MiB
