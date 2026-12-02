@@ -264,9 +264,84 @@ pub fn remove(id: &str) -> Result<(), String> {
     }
 }
 
+/// Remove every per-VM nftables table left behind by a previous daemon.
+///
+/// Tables are named per workload and removed on normal teardown, but a crash, a
+/// `SIGKILL`, or a host reboot between the two leaves them in place. They are
+/// not merely untidy: a stale table can carry a catch-all `drop` for a guest IP
+/// that a later VM is assigned, which silently drops that VM's traffic and looks
+/// exactly like a network fault. A freshly started daemon owns no workloads, so
+/// every matching table is by definition stale.
+///
+/// Returns the number of tables removed.
+pub fn sweep_stale_tables() -> Result<usize, String> {
+    let out = Command::new("nft")
+        .args(["list", "tables"])
+        .output()
+        .map_err(|e| format!("spawn nft: {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "nft list tables failed: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let listing = String::from_utf8_lossy(&out.stdout);
+
+    // Lines look like: "table inet pullrun_vm_abc123".
+    let mut removed = 0usize;
+    for line in listing.lines() {
+        let mut parts = line.split_whitespace();
+        if parts.next() != Some("table") {
+            continue;
+        }
+        let Some(family) = parts.next() else { continue };
+        let Some(name) = parts.next() else { continue };
+        if !name.starts_with("pullrun_vm_") {
+            continue;
+        }
+        match nft(&["delete".into(), "table".into(), family.into(), name.into()]) {
+            Ok(()) => removed += 1,
+            Err(e) => {
+                // A table vanishing between list and delete is fine.
+                if !e.contains("No such file or directory") {
+                    return Err(e);
+                }
+            }
+        }
+    }
+    Ok(removed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sweep_recognises_only_pullrun_vm_tables() {
+        // Parsing rule used by sweep_stale_tables: a line is a candidate only
+        // when it starts with "table" and the name carries our prefix, so an
+        // unrelated user table is never deleted.
+        let listing = "table inet pullrun_vm_abc123\n\
+                       table ip filter\n\
+                       table inet pullrun\n\
+                       table inet pullrun_vm_\n\
+                       notatable inet pullrun_vm_x\n";
+        let picked: Vec<&str> = listing
+            .lines()
+            .filter_map(|line| {
+                let mut parts = line.split_whitespace();
+                if parts.next() != Some("table") {
+                    return None;
+                }
+                let _family = parts.next()?;
+                let name = parts.next()?;
+                name.starts_with("pullrun_vm_").then_some(name)
+            })
+            .collect();
+        assert_eq!(picked, vec!["pullrun_vm_abc123", "pullrun_vm_"]);
+        // The base `pullrun` table and iptables-owned families are untouched.
+        assert!(!picked.contains(&"pullrun"));
+    }
 
     #[test]
     fn table_names_are_bounded_and_distinct() {

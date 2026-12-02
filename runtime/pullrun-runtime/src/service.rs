@@ -777,6 +777,17 @@ impl RuntimeCommand {
 
         // Clean up stale op locks from previous daemon runs.
         // Fresh locks are loaded into the GC root set in a later phase.
+        // Remove per-VM nftables tables left by a previous daemon (crash,
+        // SIGKILL, reboot between install and teardown). A stale table can
+        // carry a catch-all drop for a guest IP that a later VM inherits, which
+        // silently drops that VM's traffic. This daemon owns no workloads yet,
+        // so every matching table is stale by definition.
+        match pullrun_vm::egress::sweep_stale_tables() {
+            Ok(0) => {}
+            Ok(n) => info!(count = n, "removed stale per-VM nftables tables at startup"),
+            Err(e) => warn!(error = %e, "stale nftables sweep failed"),
+        }
+
         if let Ok(fresh) = pullrun_store::clean_stale_op_locks(&self.config.store_root) {
             info!(count = fresh.len(), "fresh op locks recovered at startup");
         }
