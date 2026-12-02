@@ -104,22 +104,35 @@ Measured in a live guest with `tools/guest-randcheck`, a non-blocking probe
 | `hwrng` | absent | no virtio-rng device/driver |
 | `trust_cpu_arg` | present | `random.trust_cpu=on` was on the cmdline |
 
-The guest kernel is **Linux 4.14.174**, and that is the whole explanation. The
-CPU-RNG crediting path that lets `random.trust_cpu=on` seed the CRNG at boot is
-a 5.4-era addition (in 5.4 the kernel prints "crng done (trusting CPU's
-manufacturer)"); a 4.14 kernel has no such path, so the documented trust hint
-cannot seed it however it is configured. This kernel also lacks the virtio-rng
-driver, hence no `/dev/hwrng`.
+The guest kernel is **Linux 4.14.174**, and that is the whole explanation.
+This kernel also lacks a virtio-rng driver, hence no `/dev/hwrng`.
 
-So the correct statement is: **the build predates the mechanism, not the
-parser.** An earlier revision of this file said the boot argument was
-"accepted silently and ignored" because the kernel "was not built with" the
-`random.trust_cpu` early_param. That was wrong, and wrong in a way worth
-recording: `early_param("random.trust_cpu", parse_trust_cpu)` is compiled
-unconditionally in `drivers/char/random.c` — there is no `#ifdef` around it —
-and `CONFIG_RANDOM_TRUST_CPU` only supplies the default through
-`IS_ENABLED()`. Every kernel parses the argument. Two corrections here agree:
-the option is not the gate, and the gate is not the parser.
+The gate is the kernel version, not a config option and not the parser.
+`random.trust_cpu` was introduced in the 4.19 cycle (verified against
+upstream source: `drivers/char/random.c` has zero `trust_cpu` matches at
+v4.14 and v4.18, five at v4.19). This guest is 4.14.174, so the boot
+argument is not parsed at all — it is an unknown parameter, silently
+discarded by the generic parser. The CPU-RNG crediting that would mark the
+CRNG ready at boot arrived with the 5.4-era fast-init work
+(`crng_init_try_arch_early` has zero matches in v4.14), so no 4.14 kernel can
+self-seed from RDRAND however it is configured.
+
+Facts verified against v4.14 `drivers/char/random.c`: `getrandom(2)` blocks in
+`wait_for_random_bytes()` until the CRNG is ready (line 1908), which is exactly
+what the probe observed; `/dev/urandom` does **not** block when unready — it
+warns `uninitialized urandom read` and serves output (line 1775), so workloads
+reading `/dev/urandom` proceed while `getrandom()` workloads stall; and
+`RNDADDENTROPY` exists (line 1856), so host-seeded entropy through the guest
+agent is valid on this kernel.
+
+Two earlier wordings of this file were wrong in opposite directions, and both
+were wrong the same way — each stated a kernel-internals mechanism without
+pinning the kernel version: "accepted but ignored because it was not built in"
+(impossible from 4.19 onward, and meaningless on 4.14 where the parameter does
+not exist) and "every kernel parses the argument" (true only from 4.19 onward).
+The `kernel=` probe line is what settled it. A mechanism claim about a kernel
+is only checkable once the kernel version is on record — the same lesson as the
+`/proc` bug from the same week.
 
 Practical consequences:
 

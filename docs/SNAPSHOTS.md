@@ -13,7 +13,7 @@ JSON file and then idles, 512 MiB guest, Linux KVM x86_64:
 
 | Measurement | Alpine tick loop | `python:3.12-slim` |
 |---|---|---|
-| Unique pages, first snapshot | 441 | **744** (50 MiB) |
+| Unique pages, first snapshot | 441 | **744** (46.5 MiB of page payload) |
 | Capture time | 176–394 ms | 233–235 ms |
 | Second snapshot, same VM | 194 new (97.6% shared) | n/a — capture leaves the VM not running |
 | Second snapshot, **independent VM, same image** | — | **501 new → 93.9% of pages already present** |
@@ -21,7 +21,16 @@ JSON file and then idles, 512 MiB guest, Linux KVM x86_64:
 The independent-VM figure is the more useful Paper B number: 93.9% sharing
 between two VMs that never shared state, which is the cross-VM dedup claim and
 is stronger evidence than re-snapshotting one VM. Total store after both VMs:
-1,245 pages, 83 MiB.
+**1,245 pages**.
+
+Byte basis, stated explicitly, because it is easy to mix two different
+measures: page payload is `pages × 64 KiB`, so 744 pages = **46.5 MiB** and
+1,245 pages = **77.8 MiB**, which is the arithmetic the Alpine row
+(441 pages = 27.6 MiB) already uses. `du -sh` on the same store reports
+50 MB and 83 MB, because each 64 KiB page is a separate file and the
+filesystem rounds every one up to its block size — that is on-disk footprint,
+not payload. Cite the payload figures (46.5 / 77.8 MiB) for density claims and
+`du` only when the question is actual disk consumption.
 
 Caveat for citation: the payload is 5,000 random hex strings (~360 KiB of
 live data), so the sharing reflects shared runtime and interpreter state, not
