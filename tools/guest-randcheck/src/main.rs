@@ -20,6 +20,8 @@ const O_NONBLOCK: i32 = 0o4000;
 /// `EAGAIN`, returned when the CRNG is unseeded.
 const EAGAIN: i32 = 11;
 
+mod reseed;
+
 /// `RNDADDENTROPY` from Linux 4.14 `include/uapi/linux/random.h`:
 /// `_IOW('R', 0x03, int[2])` — note `_IOW` (write) with an 8-byte size, which
 /// is why the constant is computed here rather than copied from a 5.x header.
@@ -32,6 +34,15 @@ extern "C" {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 2 && args[1] == "reseed" {
+        match args.get(2) {
+            Some(path) => std::process::exit(reseed::run(path)),
+            None => {
+                eprintln!("usage: guest-randcheck reseed <entropy-file>");
+                std::process::exit(2);
+            }
+        }
+    }
     if args.len() >= 2 && args[1] == "seed" {
         match args.get(2) {
             Some(path) => seed_from_file(path),
@@ -71,7 +82,7 @@ fn main() {
 /// the *blocking pool* entropy estimate, so it returns `EAGAIN` even once the
 /// CRNG is initialised. Only `getrandom(GRND_NONBLOCK)` answers "would
 /// `getrandom()` block?", which is the question that predicts the TLS stall.
-fn crng_state() -> &'static str {
+pub(crate) fn crng_state() -> &'static str {
     const SYS_GETRANDOM: i64 = 318; // x86_64
     const GRND_NONBLOCK: u64 = 1;
     let mut buf = [0u8; 1];
