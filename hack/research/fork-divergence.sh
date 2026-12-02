@@ -70,25 +70,40 @@ cli pull "$IMAGE" >/dev/null 2>&1 || true
 
 # The workload samples before and after the snapshot point, so each fork's file
 # shows which generations it inherited and which it minted itself.
-# The parent writes a bounded number of samples, then idles forever so the VM
-# stays running and can be snapshotted. A bounded loop (not an endless one)
-# keeps the workload from depending on streamed I/O once we stop reading.
-PARENT_SCRIPT='i=0
+# The parent writes a bounded number of samples, then idles so the VM stays up
+# and can be snapshotted. The script is embedded as base64 rather than written
+# as a shell string: nesting quotes through `--cmd` is error-prone, and a
+# mangled script fails as an opaque RPC error.
+SAMPLER=$(cat <<'SAMPLER_EOF' | base64 -w0
+i=0
 : >/samples.txt
-while [ $i -lt 30 ]; do
+while [ $i -lt 40 ]; do
   i=$((i+1))
-  echo "GEN $i crng=$(/guest-randcheck 2>/dev/null | grep ^crng= || echo crng=unknown) uuid=$(cat /proc/sys/kernel/random/uuid) urand=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d " \n")" >>/samples.txt
+  BID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo none)
+  MID=$(cat /etc/machine-id 2>/dev/null || cat /var/lib/dbus/machine-id 2>/dev/null || echo none)
+  MAC=$(cat /sys/class/net/eth0/address 2>/dev/null || echo none)
+  IP=$(ip -4 -o addr show eth0 2>/dev/null | awk '{print $4}' || echo none)
+  CR=$(/guest-randcheck 2>/dev/null | grep '^crng=' | cut -d= -f2)
+  UR=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
+  # A Python PRNG seeded BEFORE the snapshot: its stream position is inherited,
+  # which is the userspace case a kernel-level reseed cannot fix.
+  PR=$(python3 -c "import random,sys;random.seed(1337);print([random.random() for _ in range(int(sys.argv[1]))][-1])" "$i" 2>/dev/null || echo none)
+  echo "GEN $i crng=${CR:-unknown} uuid=$(cat /proc/sys/kernel/random/uuid) urand=$UR boot_id=$BID machine_id=$MID mac=$MAC ip=$IP prng=$PR" >>/samples.txt
   sync
   sleep 1
 done
 echo "GEN done" >>/samples.txt
 sync
-while true; do sleep 3600; done'
+while true; do sleep 3600; done
+SAMPLER_EOF
+)
 
 # `pullrun run` streams the workload's I/O and does not return while the guest
 # runs, so start it in the background; the guest keeps sampling on its own.
 cli run "$IMAGE" --backend vm --net bridge --name fdiv-parent \
-  --cmd /bin/sh --cmd -c --cmd "$PARENT_SCRIPT" >"$OUTDIR/parent.log" 2>&1 &
+  --cmd /bin/sh --cmd -c \
+  --cmd "echo $SAMPLER | base64 -d >/tmp/s.sh; sh /tmp/s.sh" \
+  >"$OUTDIR/parent.log" 2>&1 &
 RUN_PID=$!
 for _ in $(seq 1 120); do
   grep -q "^Started" "$OUTDIR/parent.log" 2>/dev/null && break

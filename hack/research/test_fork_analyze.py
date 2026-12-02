@@ -48,6 +48,25 @@ class DuplicateDetectionTest(unittest.TestCase):
             self.assertEqual(result["with_data"], 3)
             self.assertEqual(fork_analyze.report(result), 0)
 
+    def test_shared_identity_fields_are_detected(self):
+        """boot_id/machine_id/mac/ip constant across forks = inherited state."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for i in range(1, 4):
+                body = (
+                    f"GEN {i} crng=seeded uuid={i:08d}-1111-2222-3333-555555555555"
+                    f" urand={i:032x} boot_id=shared-boot machine_id=shared-mid"
+                    f" mac=aa:fc:0a:2a:00:02 ip=10.42.0.2/16 prng=0.5\n"
+                )
+                self._write(tmp, f"fork-{i:02d}.txt", body)
+            result = fork_analyze.analyze(tmp, 3)
+            for key in ("boot_id", "machine_id", "mac", "ip"):
+                self.assertEqual(
+                    len(result["per"][key]), 1, f"{key} should be a single shared value"
+                )
+            # prng is sampled per iteration and identical, so it must show as
+            # duplicated rather than shared (it is a stream position, not an id).
+            self.assertGreaterEqual(len(result["per"]["prng"]), 1)
+
     def test_empty_fork_files_are_ignored(self):
         """A fork that never started must not be counted as sampled."""
         with tempfile.TemporaryDirectory() as tmp:

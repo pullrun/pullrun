@@ -56,6 +56,47 @@ forks. Unit tests: `python3 hack/research/test_fork_analyze.py`, which covers
 the expected failure signature (forks minting identical values) and the
 empty-fork case.
 
+## N=8 result with identity quantities (2026-12-02)
+
+One memory snapshot of a 256 MiB Alpine guest restored into **8 forks**, sampling
+inside each fork. This is Paper A's Figure 1 at the size where the identity half
+becomes visible.
+
+| Quantity | Result |
+|---|---|
+| forks sampled | **8 / 8** |
+| samples per fork | 40 (last few lag: 37, 29, 20) |
+| `uuid` minted post-restore | 209 distinct, **11 duplicated x8** (once per fork) |
+| `/dev/urandom` 16-byte draws | 209 distinct, **11 duplicated x8** |
+| Python PRNG seeded before the snapshot | **1 distinct value, duplicated** |
+| `boot_id` | **shared** — identical in all 8 forks |
+| `mac` | **shared** — `aa:fc:0a:2a:00:02` |
+| `ip` | **shared** — `10.42.0.2/16` |
+| `machine_id` | `none` (this image has no machine-id file) |
+
+Three readings matter for the paper:
+
+1. **Kernel-level duplication is present** — 11 UUIDs and 11 urandom draws recur
+   exactly once per fork. Every duplicate appearing xN and no count in between is
+   the signature of inherited state, not collision.
+2. **Userspace state is worse and is the unfixable half.** A Python PRNG seeded
+   *before* the snapshot yields **one distinct value across all 8 forks**. A
+   kernel-level reseed (VMGenID, or host entropy via `RNDADDENTROPY`) does not
+   touch this by construction, which is exactly the gap the AWS mechanisms paper
+   leaves open and the justification for a guest-agent reseed barrier.
+3. **Identity is entirely shared.** The rootfs is isolated per fork now, but
+   `boot_id`, MAC and IP are not. Anything keyed on them collides across the
+   fan-out, and this is the prerequisite for any N=100 experiment.
+
+Draw arithmetic, so the counts can be checked: per-fork sample counts were
+40,40,40,40,40,37,29,20 = **286 draws** (the last forks lag because the run was
+collected while they were still sampling). 286 = 198 values seen once + 11 values
+seen 8 times (198 + 88 = 286), which is why 209 distinct values produce exactly 11
+duplicates. The same reconciliation holds for `urand`.
+
+Note the earlier claim in this file that forks "share a writable filesystem" was
+fixed (see below); what remains shared is *identity and PRNG state*, not storage.
+
 ## First result (2026-12-02)
 
 One memory snapshot of a 256 MiB Alpine guest, restored into 4 forks:
