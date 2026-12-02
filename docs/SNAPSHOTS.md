@@ -5,6 +5,29 @@ state + rootfs) and restore it into a fresh workload. This is the
 foundation for suspend/resume actors: idle agents can be snapshotted,
 their compute released, and resumed later from memory.
 
+## Re-measured on a real agent image (2026-12-02)
+
+The earlier page-dedup figures used an Alpine tick loop. Re-measured on
+`python:3.12-slim` with a workload that seeds 5,000 `os.urandom` values into a
+JSON file and then idles, 512 MiB guest, Linux KVM x86_64:
+
+| Measurement | Alpine tick loop | `python:3.12-slim` |
+|---|---|---|
+| Unique pages, first snapshot | 441 | **744** (50 MiB) |
+| Capture time | 176–394 ms | 233–235 ms |
+| Second snapshot, same VM | 194 new (97.6% shared) | n/a — capture leaves the VM not running |
+| Second snapshot, **independent VM, same image** | — | **501 new → 93.9% of pages already present** |
+
+The independent-VM figure is the more useful Paper B number: 93.9% sharing
+between two VMs that never shared state, which is the cross-VM dedup claim and
+is stronger evidence than re-snapshotting one VM. Total store after both VMs:
+1,245 pages, 83 MiB.
+
+Caveat for citation: the payload is 5,000 random hex strings (~360 KiB of
+live data), so the sharing reflects shared runtime and interpreter state, not
+large in-memory datasets. Re-measure with a workload that holds real session
+state before publishing a density claim.
+
 ## Usage
 
 ```bash
