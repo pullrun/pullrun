@@ -73,3 +73,27 @@ Current measured targets:
   scale evidence.
 - "Network-isolated by default": the default remains allow-all unless
   `--egress-deny` is set.
+
+## Guest HTTPS: open findings (2026-12-02)
+
+Four defects were found and fixed while wiring credential injection into
+Firecracker guests (CONNECT over-read, inline credential resolution, peer
+guard, stale nftables tables). One VM-guest confirmation is still
+outstanding on the test host, and three further suspects were observed:
+
+1. **`mkfs.ext4 -d` unsupported.** The host has e2fsprogs < 1.47, so the
+   runtime logs `mkfs.ext4 version may not support -d flag` and falls back.
+   When the fallback does not populate `/init`, the guest boots and then
+   hangs with no console output at all — indistinguishable from a network
+   stall unless the log is read.
+2. **Per-VM nftables tables leak.** 36 `inet pullrun_vm_*` tables had
+   accumulated from earlier runs. A stale table carrying a catch-all
+   `drop` for an IP that a later VM reuses silently drops that guest's
+   traffic. Tables need removal on workload stop.
+3. **Host firewall interaction.** With `INPUT policy DROP` (UFW), the
+   runtime's own `inet` table cannot admit proxy traffic on its own; a
+   host-level accept for the bridge subnet to port 3128 is required.
+   This should be installed by the runtime, not left to the operator.
+
+None of the three are fixed yet. Until they are, do not describe guest
+credential injection as working end to end.
