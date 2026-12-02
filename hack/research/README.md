@@ -140,10 +140,14 @@ findings:
   first reported the broadcast address `10.42.255.255`. Fix before citing.
 
 Also worth recording, because it produced misleading rows before being caught:
-`machine_id` is genuinely **absent** on the images tried. Alpine has no file,
-and `ubuntu:24.04` ships a **0-byte** `/etc/machine-id` until systemd populates
-it. So `machine_id=none` is a property of those images, not evidence that the
-field is re-identified.
+`machine_id` is genuinely **absent** on every stock image tried, and that is
+structural rather than a re-identification result. Alpine has no file, and
+`ubuntu:24.04` / `debian:12` ship a **0-byte** `/etc/machine-id` that only
+systemd populates at first boot. Pullrun's guest `/init` is not systemd and
+never creates one, so machine-id is not part of this platform's guest identity
+at all — unlike `boot_id`, which the kernel always provides and which is
+measurably shared. Say it that way in the paper: boot_id is the inherited
+identity field; machine-id is absent by construction.
 
 Similarly, `python:3.12-slim` needs at least a 256 MiB rootfs; at 128 MiB
 `mkfs.ext4` fails with "Could not allocate block" while populating the image,
