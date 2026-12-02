@@ -59,6 +59,27 @@ impl ResolvesServerCert for HostCertResolver {
 }
 
 /// Runtime CA and per-host leaf certificate cache.
+/// Read request bytes up to and including the blank line that ends the
+/// headers, without consuming anything past it.
+async fn read_connect_head(stream: &mut TcpStream) -> Result<Vec<u8>, String> {
+    const MAX_HEAD: usize = 16 * 1024;
+    let mut buf = Vec::with_capacity(256);
+    let mut byte = [0u8; 1];
+    loop {
+        let n = stream.read(&mut byte).await.map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Err("connection closed before CONNECT headers completed".into());
+        }
+        buf.push(byte[0]);
+        if buf.ends_with(b"\r\n\r\n") {
+            return Ok(buf);
+        }
+        if buf.len() > MAX_HEAD {
+            return Err("CONNECT headers too large".into());
+        }
+    }
+}
+
 pub struct Ca {
     /// CA parameters, key and certificate. `CertifiedIssuer` owns all three,
     /// which is what rcgen 0.14 needs to sign leaves.
@@ -168,8 +189,8 @@ impl CredentialProxy {
     pub async fn serve(self, listener: TcpListener) -> std::io::Result<()> {
         loop {
             let (stream, peer) = listener.accept().await?;
-            if !(peer.ip().is_loopback() || is_private_ip(peer.ip())) {
-                tracing::warn!(%peer, "egress proxy: rejecting non-private client");
+            if !is_allowed_peer(peer.ip()) {
+                tracing::warn!(%peer, "egress proxy: rejecting client outside local networks");
                 continue;
             }
             let proxy = self.clone();
@@ -182,20 +203,23 @@ impl CredentialProxy {
     }
 
     async fn handle(&self, mut stream: TcpStream) -> Result<(), String> {
-        let mut reader = BufReader::new(&mut stream);
-        let mut request_line = String::new();
-        reader
-            .read_line(&mut request_line)
-            .await
-            .map_err(|e| e.to_string())?;
+        // Read the CONNECT request one byte at a time, up to the blank line.
+        //
+        // This must not read ahead: the very next bytes on the wire are the
+        // client's TLS ClientHello, and they have to stay in the socket for
+        // `TlsAcceptor::accept`. A `BufReader` here pulls up to 8 KiB into an
+        // internal buffer that is dropped when the reader goes out of scope,
+        // so when a client sends CONNECT and ClientHello together the
+        // handshake stalls forever waiting for bytes that were already
+        // consumed. CONNECT headers are ~150 bytes, so byte-wise reads are
+        // cheap and make over-reading impossible.
+        let header_bytes = read_connect_head(&mut stream).await?;
+        let head = String::from_utf8_lossy(&header_bytes);
+        let mut lines = head.split("\r\n");
+        let request_line = lines.next().unwrap_or_default().to_string();
         let mut headers = Vec::new();
-        loop {
-            let mut line = String::new();
-            reader
-                .read_line(&mut line)
-                .await
-                .map_err(|e| e.to_string())?;
-            if line == "\r\n" || line.is_empty() {
+        for line in lines {
+            if line.is_empty() {
                 break;
             }
             headers.push(line.trim_end().to_string());
@@ -356,6 +380,37 @@ impl CredentialProxy {
     }
 }
 
+/// Whether this peer may use the credential-injecting proxy.
+///
+/// Loopback and RFC 1918 sources are allowed, plus any address assigned to
+/// this host. The host-address case matters: a bridge guest connecting to the
+/// host's bridge IP can arrive with the host's *public* address as the peer,
+/// because the kernel picks the source address from its outgoing route. Those
+/// connections used to be rejected before a byte was read, so the guest saw
+/// only a TCP connect timeout.
+fn is_allowed_peer(ip: std::net::IpAddr) -> bool {
+    ip.is_loopback() || is_private_ip(ip) || local_addresses().contains(&ip)
+}
+
+/// Addresses assigned to this host's interfaces.
+#[cfg(target_os = "linux")]
+fn local_addresses() -> Vec<std::net::IpAddr> {
+    // /proc/net/fib_trie lists each local address in a "|-- <ip>" leaf.
+    let Ok(contents) = std::fs::read_to_string("/proc/net/fib_trie") else {
+        return Vec::new();
+    };
+    contents
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("|-- "))
+        .filter_map(|addr| addr.parse().ok())
+        .collect()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn local_addresses() -> Vec<std::net::IpAddr> {
+    Vec::new()
+}
+
 fn is_private_ip(ip: std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(v4) => {
@@ -374,6 +429,46 @@ pub async fn bind(addr: SocketAddr) -> std::io::Result<TcpListener> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn connect_head_does_not_consume_following_bytes() {
+        // Reproduces the pipelined case: CONNECT headers and the first
+        // encrypted record arrive in a single write. The reader must stop
+        // exactly at the blank line and leave the rest in the socket.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let client = tokio::spawn(async move {
+            let mut sock = TcpStream::connect(addr).await.unwrap();
+            let mut payload =
+                b"CONNECT example.com:443 HTTP/1.1\r\nHost: example.com:443\r\n\r\n".to_vec();
+            // Stand-in for the ClientHello that must survive.
+            payload.extend_from_slice(b"\x16\x03\x01PIPELINED");
+            sock.write_all(&payload).await.unwrap();
+            sock
+        });
+
+        let (mut server_side, _) = listener.accept().await.unwrap();
+        let head = read_connect_head(&mut server_side).await.unwrap();
+        assert!(head.ends_with(b"\r\n\r\n"));
+        assert!(!head.windows(9).any(|w| w == b"PIPELINED"));
+
+        let mut rest = vec![0u8; 12];
+        server_side.read_exact(&mut rest).await.unwrap();
+        assert_eq!(&rest, b"\x16\x03\x01PIPELINED");
+
+        drop(client.await.unwrap());
+    }
+
+    #[test]
+    fn guard_admits_local_and_rfc1918_peers() {
+        use std::net::IpAddr;
+        // Guests on the bridge are RFC 1918 and loopback probes are local.
+        assert!(is_allowed_peer("10.42.0.8".parse::<IpAddr>().unwrap()));
+        assert!(is_allowed_peer("127.0.0.1".parse::<IpAddr>().unwrap()));
+        assert!(is_allowed_peer("192.168.1.5".parse::<IpAddr>().unwrap()));
+        // A routable stranger is still refused.
+        assert!(!is_allowed_peer("8.8.8.8".parse::<IpAddr>().unwrap()));
+    }
 
     #[test]
     fn rotate_replaces_the_runtime_ca() {

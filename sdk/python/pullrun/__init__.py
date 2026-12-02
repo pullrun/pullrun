@@ -27,9 +27,21 @@ __all__ = ["RuntimeClient", "Sandbox", "ExecResult", "RestoreResult"]
 
 
 def _channel(target: str) -> grpc.Channel:
+    """Build a gRPC channel for a UDS path or a TCP host:port.
+
+    Unix sockets need an explicit ``grpc.default_authority``. Without it
+    grpc-core sends the socket path as the HTTP/2 ``:authority``
+    pseudo-header, which is not a valid authority and makes the runtime's
+    h2 layer answer with ``RST_STREAM(PROTOCOL_ERROR)`` — the channel is
+    reported ready, then the first RPC fails. Go and Node default the
+    authority differently, which is why only Python hit this.
+    """
     if target.startswith("unix://") or target.startswith("/"):
-        path = target.removeprefix("unix://")
-        return grpc.insecure_channel(f"unix://{path}")
+        path = target.removeprefix("unix:").removeprefix("//")
+        return grpc.insecure_channel(
+            f"unix://{path}",
+            options=[("grpc.default_authority", "localhost")],
+        )
     return grpc.insecure_channel(target)
 
 

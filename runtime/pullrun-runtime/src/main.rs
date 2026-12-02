@@ -686,8 +686,17 @@ async fn run_daemon(
         std::fs::create_dir_all(&ca_dir)?;
         let ca_path = ca_dir.join("ca.pem");
         let secret_store = config.secrets_store.clone();
+        // The SECRET part of --egress-credential HOST:HEADER=SECRET is either
+        // the name of a stored secret or the literal value. Resolve stored
+        // names first, then fall back to the literal, so an operator can pass
+        // a real secret reference without the value landing in argv.
         let provider: pullrun_net::egress_proxy::SecretProvider =
-            std::sync::Arc::new(move |name: &str| secret_store.read_secret(name).ok());
+            std::sync::Arc::new(move |name: &str| {
+                secret_store
+                    .read_secret(name)
+                    .ok()
+                    .or_else(|| Some(name.to_string()))
+            });
         let proxy = std::sync::Arc::new(
             pullrun_net::egress_proxy::CredentialProxy::new(credential_rules.clone(), provider)
                 .map_err(|e| format!("credential proxy: {e}"))?,
