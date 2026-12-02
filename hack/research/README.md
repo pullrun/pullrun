@@ -84,9 +84,21 @@ Three readings matter for the paper:
    kernel-level reseed (VMGenID, or host entropy via `RNDADDENTROPY`) does not
    touch this by construction, which is exactly the gap the AWS mechanisms paper
    leaves open and the justification for a guest-agent reseed barrier.
-3. **Identity is entirely shared.** The rootfs is isolated per fork now, but
-   `boot_id`, MAC and IP are not. Anything keyed on them collides across the
-   fan-out, and this is the prerequisite for any N=100 experiment.
+3. **The guest's identity is entirely shared, though the fabric is not.** Each
+   fork does get its own tap (`fc-<id>`) and its own bridge (`pf-<id>`), so
+   duplicate guest addresses do not collide at L2/L3 today. What the guest sees
+   is identical: `boot_id`, MAC (`AA:FC:0A:2A:00:02`) and IP (`10.42.0.2`). So
+   the correct statement is that the *network fabric* is isolated per fork while
+   the *guest's identity* is not — anything keyed on `boot_id` or MAC collides,
+   and the duplicate IP only stays harmless because every fork is on a private
+   bridge. A shared-bridge topology would collide immediately, which is why the
+   N=100 experiment needs guest-side re-identification first.
+
+Re-identifying the guest requires guest-side work: `boot_id` and `/etc/machine-id`
+live inside the guest's own filesystem and procfs, so no host-side bind mount can
+reach them (the mount-namespace isolation used for the rootfs applies to the host
+paths Firecracker opens, not to files inside the guest). That is precisely the
+post-restore guest-agent protocol Paper A proposes, and it is not implemented.
 
 Draw arithmetic, so the counts can be checked: per-fork sample counts were
 40,40,40,40,40,37,29,20 = **286 draws** (the last forks lag because the run was
