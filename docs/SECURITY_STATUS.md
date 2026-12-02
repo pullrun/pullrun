@@ -23,7 +23,7 @@ is not proven; "Future" means not implemented.
 | Actor templates / suspend/resume | **Met** (single-node) | golden memory snapshot; resume 99–110 ms; suspend writes a new snapshot |
 | Request parking | **Partial** | per-actor mutex serializes resume/suspend; no HTTP ingress queue |
 | Fail-closed egress | **Met** (opt-in, rootful containers + bridge VMs) | Requires `--egress-deny`; default networking is allow-all. Container nftables and per-VM bridge forward/input chains; denied flows are rate-limited into the kernel log. Rootless enforcement is blocked (`nsenter` EPERM); slirp prefers rejection |
-| Credential injection | **Met host-side**; VM guest path fixed but not yet re-confirmed e2e | HTTPS MITM proxy injects headers from the secret store; verified `Authorization: Bearer …` end to end through a real TLS upstream. Four defects were found and fixed while wiring the guest path: the CONNECT reader over-read and swallowed the client ClientHello; the `--egress-credential` value was looked up as a secret *name* so inline values never resolved; the peer guard rejected the host's own bridge/public address; and stale per-VM nftables tables leaked and shadowed later VMs. Guest HTTPS still needs one clean-host confirmation, and the nft table leak needs its own fix |
+| Credential injection | **Met** (rootful containers and Firecracker VMs) | HTTPS MITM proxy injects headers from the secret store; verified `Authorization: Bearer …` end to end through a real TLS upstream. Four defects were found and fixed while wiring the guest path: the CONNECT reader over-read and swallowed the client ClientHello; the `--egress-credential` value was looked up as a secret *name* so inline values never resolved; the peer guard rejected the host's own bridge/public address; and stale per-VM nftables tables leaked and shadowed later VMs. Guest HTTPS is confirmed working end to end (guest `curl` returns 200 with the credential injected upstream) once the guest CRNG is seeded; the per-VM nftables table leak remains |
 | No ambient credentials | **Partial** | egress-credential workloads hold no secret; explicit `--secret` mounts still place secrets in the sandbox; snapshots contain guest memory |
 | Snapshot encryption / integrity | **Partial** | AES-256-GCM at rest + SHA-256 per file; key sits in `<store>/snapshots.key` (0600), no KMS/HSM |
 | Fork identity reseed | **Partial** | forks get a fresh tap/bridge and a virtio-rng device, and the guest init mixes device entropy into `/dev/urandom`; guest IP/MAC still come from the snapshot, and no VMGenID/VMClock userspace notification is wired yet |
@@ -87,62 +87,68 @@ Verified on the Linux KVM host with the fixes below applied:
   upstream and injects `Authorization: testsecret`
 - guest `/dev/urandom` and `getrandom` do not block
 
-### Guest CRNG seeding: measured (2026-12-02)
+### Guest CRNG seeding: measured, fixed, verified (2026-12-02)
 
-Measured in a live guest with `tools/guest-randcheck`, a non-blocking probe
-(opens `/dev/random` with `O_NONBLOCK`, the portable equivalent of
-`getrandom(GRND_NONBLOCK)`), so nothing can hang:
+The guest kernel is **Linux 4.14.174** (built 2021-07-14), which settles this
+completely and is why no configuration could have helped:
 
-| Signal | Value | Reading |
+- `random.trust_cpu` does not exist. Introduced in the **4.19** cycle — upstream
+  `drivers/char/random.c` has zero `trust_cpu` matches at v4.14 and v4.18, five
+  at v4.19. On this guest the boot argument is an unknown parameter, silently
+  discarded by the generic parser.
+- The CRNG fast-init crediting path arrived with the 5.4-era work;
+  `crng_init_try_arch_early` has zero matches in v4.14.
+- No virtio-rng driver: zero `virtio_rng`/`hw_random` strings, no `/dev/hwrng`,
+  so the configured `entropy` device is inert.
+- No VMGenID driver: zero `vmgenid` strings.
+
+Measured with `tools/guest-randcheck` on that kernel:
+
+| Signal | Before fix | After fix |
 |---|---|---|
-| `kernel` | **4.14.174** | pre-5.4 guest kernel |
-| `crng` | unseeded | `EAGAIN`, not a blocked read |
-| `entropy_avail` | 0 | no entropy credited |
-| `rdrand` | yes | guest CPU exposes a hardware RNG |
-| `rdseed` | no | — |
-| `clocksource` | kvm-clock | a usable cycle counter exists |
-| `hwrng` | absent | no virtio-rng device/driver |
-| `trust_cpu_arg` | present | `random.trust_cpu=on` was on the cmdline |
+| `kernel` | 4.14.174 | 4.14.174 |
+| `crng` (`getrandom` + `GRND_NONBLOCK`) | **unseeded** | **seeded** |
+| `crng_after` (post-seed) | — | seeded |
+| `rdrand` / `rdseed` | yes / no | yes / no |
+| `clocksource` | kvm-clock | kvm-clock |
+| `hwrng` | absent | absent |
+| `dev_random_pool` | below-threshold | below-threshold |
 
-The guest kernel is **Linux 4.14.174**, and that is the whole explanation.
-This kernel also lacks a virtio-rng driver, hence no `/dev/hwrng`.
+**Instrument correction worth recording.** The first version of the probe tested
+`/dev/random` with `O_NONBLOCK`, which on 4.14 gates on the *legacy blocking
+pool* entropy estimate — a different quantity from CRNG readiness. It reported
+"unseeded" even after the kernel logged `random: crng init done`. Only
+`getrandom(GRND_NONBLOCK)` answers "would `getrandom()` block?", and that is
+what predicts the TLS stall. The two measures are now reported separately
+(`crng` vs `dev_random_pool`).
 
-The gate is the kernel version, not a config option and not the parser.
-`random.trust_cpu` was introduced in the 4.19 cycle (verified against
-upstream source: `drivers/char/random.c` has zero `trust_cpu` matches at
-v4.14 and v4.18, five at v4.19). This guest is 4.14.174, so the boot
-argument is not parsed at all — it is an unknown parameter, silently
-discarded by the generic parser. The CPU-RNG crediting that would mark the
-CRNG ready at boot arrived with the 5.4-era fast-init work
-(`crng_init_try_arch_early` has zero matches in v4.14), so no 4.14 kernel can
-self-seed from RDRAND however it is configured.
+**The fix.** The runtime injects a static `guest-seed` binary plus 64 bytes of
+per-workload host entropy, and guest `init` credits it before any workload code
+runs:
 
-Facts verified against v4.14 `drivers/char/random.c`: `getrandom(2)` blocks in
-`wait_for_random_bytes()` until the CRNG is ready (line 1908), which is exactly
-what the probe observed; `/dev/urandom` does **not** block when unready — it
-warns `uninitialized urandom read` and serves output (line 1775), so workloads
-reading `/dev/urandom` proceed while `getrandom()` workloads stall; and
-`RNDADDENTROPY` exists (line 1856), so host-seeded entropy through the guest
-agent is valid on this kernel.
+```
+/guest-seed seed /pullrun-entropy   # RNDADDENTROPY, 256 bits
+rm -f /pullrun-entropy              # single-use; never snapshotted
+```
 
-Two earlier wordings of this file were wrong in opposite directions, and both
-were wrong the same way — each stated a kernel-internals mechanism without
-pinning the kernel version: "accepted but ignored because it was not built in"
-(impossible from 4.19 onward, and meaningless on 4.14 where the parameter does
-not exist) and "every kernel parses the argument" (true only from 4.19 onward).
-The `kernel=` probe line is what settled it. A mechanism claim about a kernel
-is only checkable once the kernel version is on record — the same lesson as the
-`/proc` bug from the same week.
+`RNDADDENTROPY` is `_IOW('R', 0x03, int[2])` = `0x40085203` in v4.14 (note
+`_IOW`, 8-byte size). No `RNDRESEEDCRNG` is needed: v4.14 `credit_entropy_bits`
+does `if (crng_init < 2 && entropy_bits >= 128) crng_reseed(&primary_crng, r)`,
+so crediting >=128 bits reseeds directly. Verified in the guest: `seed=ok
+bits=256`, the kernel logs `random: crng init done`, and `crng` flips to
+`seeded`.
 
-Practical consequences:
+**End-to-end result.** With the CRNG seeded, guest HTTPS through the
+credential-injecting proxy works: a guest `curl` to a proxied host returns
+`code=200` and the upstream sees `Authorization: testsecret`, which never
+entered the guest. Guest credential injection is therefore working end to end
+on this path.
 
-- Shipping a 4.14 guest means **any** VM workload needing randomness can block:
-  TLS, ssh, key generation. This is a kernel-version defect, not a feature flag.
-- The fix is either a newer guest kernel (5.4+ with `CONFIG_HW_RANDOM_VIRTIO`
-  and `CONFIG_RANDOM_TRUST_CPU`) or host-seeded entropy via the guest agent
-  using `RNDADDENTROPY`, which works on 4.14.
-- Paper A wording must say "4.14.174 guest kernel, predating CRNG fast-init",
-  not "argument ignored".
+**Remaining gap: forks.** The seed is credited at boot by `init`, so a restored
+snapshot resumes *after* that point and gets no fresh entropy — every fork keeps
+the parent's CRNG state. Re-seeding per fork needs a guest agent that listens
+after resume (the `vmgenid` driver is absent, so nothing signals the guest).
+That is the Paper A mechanism, not a config change.
 
 ### Earlier unproven hypothesis (superseded)
 

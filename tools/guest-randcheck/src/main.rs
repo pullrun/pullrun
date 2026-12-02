@@ -20,7 +20,29 @@ const O_NONBLOCK: i32 = 0o4000;
 /// `EAGAIN`, returned when the CRNG is unseeded.
 const EAGAIN: i32 = 11;
 
+/// `RNDADDENTROPY` from Linux 4.14 `include/uapi/linux/random.h`:
+/// `_IOW('R', 0x03, int[2])` — note `_IOW` (write) with an 8-byte size, which
+/// is why the constant is computed here rather than copied from a 5.x header.
+const RNDADDENTROPY: u64 = 0x4008_5203;
+
+extern "C" {
+    fn ioctl(fd: i32, request: u64, ...) -> i32;
+    fn syscall(num: i64, ...) -> i64;
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 2 && args[1] == "seed" {
+        match args.get(2) {
+            Some(path) => seed_from_file(path),
+            None => {
+                eprintln!("usage: guest-randcheck seed <file>");
+                std::process::exit(2);
+            }
+        }
+        return;
+    }
+
     // The CRNG probe comes first: it is the only line that can distinguish
     // "unseeded" from "no device at all".
     // The kernel version decides which random.c semantics apply: pre-5.4 the
@@ -34,6 +56,7 @@ fn main() {
     println!("clocksource={}", read_trimmed("/sys/devices/system/clocksource/clocksource0/current_clocksource"));
     println!("rdrand={}", cpu_has_flag("rdrand"));
     println!("rdseed={}", cpu_has_flag("rdseed"));
+    println!("dev_random_pool={}", dev_random_pool_state());
     println!("hwrng={}", if std::path::Path::new("/dev/hwrng").exists() { "present" } else { "absent" });
     // Whether the operator actually passed the trust hint: a kernel built
     // without the matching early_param ignores it silently, so recording the
@@ -42,8 +65,40 @@ fn main() {
     println!("trust_cpu_arg={}", if read_trimmed("/proc/cmdline").contains("random.trust_cpu=on") { "present" } else { "absent" });
 }
 
-/// `seeded`, `unseeded`, or `no-device`.
+/// Authoritative CRNG state, via the `getrandom(2)` syscall.
+///
+/// `/dev/random` with `O_NONBLOCK` is NOT equivalent on 4.14: that path gates on
+/// the *blocking pool* entropy estimate, so it returns `EAGAIN` even once the
+/// CRNG is initialised. Only `getrandom(GRND_NONBLOCK)` answers "would
+/// `getrandom()` block?", which is the question that predicts the TLS stall.
 fn crng_state() -> &'static str {
+    const SYS_GETRANDOM: i64 = 318; // x86_64
+    const GRND_NONBLOCK: u64 = 1;
+    let mut buf = [0u8; 1];
+    let rc = unsafe {
+        syscall(
+            SYS_GETRANDOM,
+            buf.as_mut_ptr() as u64,
+            buf.len() as u64,
+            GRND_NONBLOCK,
+        )
+    };
+    if rc == 1 {
+        return "seeded";
+    }
+    if rc == -1 {
+        return match std::io::Error::last_os_error().raw_os_error() {
+            Some(e) if e == 11 => "unseeded", // EAGAIN
+            Some(e) if e == 38 => "no-syscall", // ENOSYS
+            _ => "error",
+        };
+    }
+    "short-read"
+}
+
+/// The legacy `/dev/random` blocking-pool gate, reported separately because it
+/// is a different quantity from CRNG readiness.
+fn dev_random_pool_state() -> &'static str {
     let opened = fs::OpenOptions::new()
         .read(true)
         .custom_flags(O_NONBLOCK)
@@ -54,9 +109,9 @@ fn crng_state() -> &'static str {
     };
     let mut byte = [0u8; 1];
     match f.read(&mut byte) {
-        Ok(1) => "seeded",
+        Ok(1) => "has-entropy",
         Ok(_) => "short-read",
-        Err(e) if e.raw_os_error() == Some(EAGAIN) => "unseeded",
+        Err(e) if e.raw_os_error() == Some(EAGAIN) => "below-threshold",
         Err(_) => "error",
     }
 }
@@ -80,4 +135,53 @@ fn cpu_has_flag(flag: &str) -> &'static str {
         }
     }
     "no"
+}
+
+/// Credit `CRNG_SEED_BITS` bits of host-supplied entropy to the kernel input
+/// pool, which reseeds the CRNG on kernels where `getrandom()` would otherwise
+/// block forever.
+///
+/// Verified against Linux v4.14 `drivers/char/random.c`, `credit_entropy_bits`:
+/// for the input pool, `if (crng_init < 2 && entropy_bits >= 128)
+/// crng_reseed(&primary_crng, r)` — so crediting >=128 bits is sufficient and
+/// `RNDRESEEDCRNG` (which does not exist in 4.14) is not required.
+fn seed_from_file(path: &str) {
+    /// Must be >= 128 to trip the v4.14 reseed threshold.
+    const CRNG_SEED_BITS: i32 = 256;
+
+    let bytes = match std::fs::read(path) {
+        Ok(b) if !b.is_empty() => b,
+        Ok(_) => {
+            eprintln!("seed=error reason=empty-file");
+            std::process::exit(1);
+        }
+        Err(e) => {
+            eprintln!("seed=error reason=read:{e}");
+            std::process::exit(1);
+        }
+    };
+
+    // struct rand_pool_info { int entropy_count; int buf_size; __u32 buf[]; }
+    let mut payload = Vec::with_capacity(8 + bytes.len());
+    payload.extend_from_slice(&CRNG_SEED_BITS.to_ne_bytes());
+    payload.extend_from_slice(&(bytes.len() as i32).to_ne_bytes());
+    payload.extend_from_slice(&bytes);
+
+    let file = match std::fs::OpenOptions::new().write(true).open("/dev/random") {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("seed=error reason=open:{e}");
+            std::process::exit(1);
+        }
+    };
+    use std::os::unix::io::AsRawFd;
+    let rc = unsafe { ioctl(file.as_raw_fd(), RNDADDENTROPY, payload.as_ptr()) };
+    if rc != 0 {
+        let err = std::io::Error::last_os_error();
+        eprintln!("seed=error reason=ioctl:{err} (needs CAP_SYS_ADMIN)");
+        std::process::exit(1);
+    }
+    // Report the post-seed state so the caller never has to assume it worked.
+    println!("seed=ok bits={CRNG_SEED_BITS} bytes={}", bytes.len());
+    println!("crng_after={}", crng_state());
 }

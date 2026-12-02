@@ -135,6 +135,37 @@ pub async fn materialize_ext4_rootfs(
     // into the guest. Used to answer "is this guest's CRNG seeded?" without a
     // blocking shell probe, which hangs Alpine guests because they ship no
     // `timeout`. Set PULLRUN_GUEST_PROBE to a static musl binary.
+    // Guest CRNG seeding. A microVM's CRNG can be unseeded indefinitely
+    // (the shipped 4.14 guest kernel has no virtio-rng driver and no
+    // random.trust_cpu at all), and `getrandom()` then blocks forever, which
+    // hangs any TLS or key-generation workload with no diagnosable symptom.
+    // Fix: hand the guest host-generated entropy per workload and have init
+    // credit it with RNDADDENTROPY before the workload runs. On v4.14
+    // `credit_entropy_bits` reseeds the CRNG once >=128 bits are credited, so
+    // this needs no kernel rebuild.
+    if let Ok(seeder) = std::env::var("PULLRUN_GUEST_SEEDER") {
+        let seeder = std::path::Path::new(&seeder);
+        if seeder.is_file() {
+            let dst = work_dir.path().join("guest-seed");
+            std::fs::copy(seeder, &dst)?;
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dst, PermissionsExt::from_mode(0o755))?;
+            // Fresh entropy per workload, from the host CSPRNG.
+            let mut entropy = [0u8; 64];
+            {
+                use rand::RngCore;
+                rand::rngs::OsRng.fill_bytes(&mut entropy);
+            }
+            let seed_path = work_dir.path().join("pullrun-entropy");
+            std::fs::write(&seed_path, entropy)?;
+            std::fs::set_permissions(&seed_path, PermissionsExt::from_mode(0o600))?;
+            // Never let this land in a snapshot: it is single-use.
+            info!("injected guest CRNG seeder with per-workload entropy");
+        } else {
+            warn!(seeder = %seeder.display(), "PULLRUN_GUEST_SEEDER is not a file; skipping");
+        }
+    }
+
     if let Ok(probe) = std::env::var("PULLRUN_GUEST_PROBE") {
         let probe = std::path::Path::new(&probe);
         if probe.is_file() {
@@ -180,23 +211,7 @@ pub async fn materialize_ext4_rootfs(
             }
         };
         let mut init_content = String::from("#!/bin/sh\n");
-        // Snapshot clones resume with the parent's CRNG state. The guest
-        // kernel only reseeds itself when it handles a VMGenID interrupt,
-        // and not every guest kernel we boot ships the VMGenID driver, so
-        // mix in device entropy before running any workload command.
-        // /dev/hwrng exists when the virtio-rng device is attached.
-        // Mount the pseudo-filesystems before the workload runs. Without this
-        // /proc and /sys are empty for the entire workload lifetime, which
-        // breaks ordinary programs (anything reading /proc/cpuinfo,
-        // /proc/sys, /sys/devices) and left the randomness probe unable to
-        // report the guest CPU features.
-        init_content.push_str("mount -t proc proc /proc 2>/dev/null\n");
-        init_content.push_str("mount -t sysfs sysfs /sys 2>/dev/null\n");
-        init_content.push_str("mount -t devtmpfs devtmpfs /dev 2>/dev/null\n");
-        init_content.push_str("if [ -c /dev/hwrng ]; then\n");
-        init_content
-            .push_str("  dd if=/dev/hwrng of=/dev/urandom bs=64 count=1 2>/dev/null || true\n");
-        init_content.push_str("fi\n");
+        init_content.push_str(&init_prelude());
         for kv in &options.env {
             if kv.starts_with("PULLRUN_CA_PEM=") {
                 continue;
@@ -414,6 +429,34 @@ pub fn firecracker_config(
     })
 }
 
+/// The fixed part of the guest `/init` script that runs before the workload.
+///
+/// Kept as a pure function so its ordering is testable: the pseudo-filesystems
+/// must be mounted before anything reads them, and the CRNG must be seeded
+/// before any workload code runs.
+fn init_prelude() -> String {
+    let mut s = String::new();
+    // /proc and /sys were previously mounted only *after* the workload exited,
+    // so during the workload lifetime they were empty — breaking ordinary
+    // programs that read /proc/cpuinfo or /proc/sys.
+    s.push_str("mount -t proc proc /proc 2>/dev/null\n");
+    s.push_str("mount -t sysfs sysfs /sys 2>/dev/null\n");
+    s.push_str("mount -t devtmpfs devtmpfs /dev 2>/dev/null\n");
+    // Credit host-supplied entropy before any workload code runs, then destroy
+    // the seed so it cannot be replayed from a snapshot. getrandom() blocks
+    // until the CRNG is ready, and a blocked getrandom() cannot be interrupted
+    // by the workload's own timeouts.
+    s.push_str("if [ -x /guest-seed ] && [ -f /pullrun-entropy ]; then\n");
+    s.push_str("  /guest-seed seed /pullrun-entropy >/dev/ttyS0 2>&1 || echo \"PULLRUN_WARN=CRNG seeding failed\" >/dev/ttyS0\n");
+    s.push_str("  rm -f /pullrun-entropy\n");
+    s.push_str("fi\n");
+    // Fallback for guest kernels that do have a virtio-rng driver.
+    s.push_str("if [ -c /dev/hwrng ]; then\n");
+    s.push_str("  dd if=/dev/hwrng of=/dev/urandom bs=64 count=1 2>/dev/null || true\n");
+    s.push_str("fi\n");
+    s
+}
+
 /// Compute the ext4 image path for a given workload ID.
 pub fn ext4_path_for(rootfs_dir: &Path, vm_id: &str) -> PathBuf {
     rootfs_dir.join(format!("{vm_id}.ext4"))
@@ -435,6 +478,24 @@ mod tests {
             "mke2fs 1.42.13 (17-May-2015)"
         ));
         assert!(!mkfs_supports_dir_population(""));
+    }
+
+    #[test]
+    fn init_prelude_mounts_then_seeds_in_order() {
+        let prelude = init_prelude();
+        let mount_proc = prelude.find("mount -t proc").expect("mounts proc");
+        let mount_sys = prelude.find("mount -t sysfs").expect("mounts sysfs");
+        let seed = prelude.find("/guest-seed seed").expect("seeds the CRNG");
+        let wipe = prelude
+            .find("rm -f /pullrun-entropy")
+            .expect("wipes the seed");
+        // Mounts first (probing needs /proc), seeding after, wipe last.
+        assert!(mount_proc < mount_sys, "proc before sysfs");
+        assert!(
+            mount_sys < seed,
+            "pseudo-filesystems mounted before seeding"
+        );
+        assert!(seed < wipe, "seed file removed only after it is credited");
     }
 
     #[test]
