@@ -23,10 +23,11 @@ FIELD_RES = {
     "mac": re.compile(r"mac=(\S+)"),
     "ip": re.compile(r"ip=(\S+)"),
     "prng": re.compile(r"prng=(\S+)"),
+    "isn": re.compile(r"isn=(\S+)"),
 }
 
 # Keys where a duplicate across forks is the expected failure signature.
-KEYS = ("uuid", "urand", "boot_id", "machine_id", "mac", "ip", "prng")
+KEYS = ("uuid", "urand", "isn", "boot_id", "machine_id", "mac", "ip", "prng")
 
 
 def analyze(outdir: str, requested: int) -> dict:
@@ -75,11 +76,58 @@ def report(result: dict) -> int:
     return duplicates
 
 
+GEN_RE = re.compile(r"^GEN (\d+) ")
+
+
+def analyze_by_generation(outdir: str) -> dict:
+    """Compare sampled values at the SAME generation index across forks.
+
+    This is the correct comparison for userspace PRNG state. A global distinct
+    count conflates two different things: a fork that reached generation 5 and
+    one that reached generation 12 will report different PRNG values purely
+    because they are at different stream positions, which says nothing about
+    whether the state was inherited. Indexing by generation removes that, so
+    "same value at the same index in every fork" is the inherited-state signal.
+    """
+    per_gen: dict[str, dict[int, collections.Counter]] = {
+        "prng": collections.defaultdict(collections.Counter),
+        "uuid": collections.defaultdict(collections.Counter),
+    }
+    for path in sorted(glob.glob(os.path.join(outdir, "fork-*.txt"))):
+        for line in open(path, encoding="utf-8", errors="replace"):
+            m = GEN_RE.match(line)
+            if not m:
+                continue
+            gen = int(m.group(1))
+            for key, pattern in (("prng", re.compile(r"prng=(\S+)")),
+                                 ("uuid", re.compile(r"uuid=(\S+)"))):
+                found = pattern.search(line)
+                if found:
+                    per_gen[key][gen][found.group(1)] += 1
+    return per_gen
+
+
+def report_by_generation(per_gen: dict) -> None:
+    for key in ("prng", "uuid"):
+        gens = per_gen.get(key) or {}
+        shared = sum(1 for c in gens.values() if len(c) == 1 and sum(c.values()) > 1)
+        total = sum(1 for c in gens.values() if sum(c.values()) > 1)
+        if total == 0:
+            print(f"  by-generation {key}: no comparable generations")
+            continue
+        print(
+            f"  by-generation {key}: {shared}/{total} generations identical "
+            f"across forks (inherited state)"
+        )
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 3:
         print("usage: fork-analyze.py <outdir> <requested-forks>", file=sys.stderr)
         return 2
-    report(analyze(argv[1], int(argv[2])))
+    result = analyze(argv[1], int(argv[2]))
+    report(result)
+    report_by_generation(analyze_by_generation(argv[1]))
     return 0
 
 

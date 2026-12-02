@@ -77,5 +77,30 @@ class DuplicateDetectionTest(unittest.TestCase):
             self.assertEqual(fork_analyze.report(result), 0)
 
 
+
+    def test_per_generation_comparison_detects_inherited_prng(self):
+        """Same PRNG value at the SAME generation index = inherited state.
+
+        A global distinct count cannot see this: two forks at different stream
+        positions report different values for reasons unrelated to inheritance.
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            # fork-01 reaches gen 3, fork-02 reaches gen 2; values agree per index.
+            self._write(tmp, "fork-01.txt",
+                        "GEN 1 prng=0.6177 uuid=aaaa-bbbb\n"
+                        "GEN 2 prng=0.5332 uuid=cccc-dddd\n"
+                        "GEN 3 prng=0.3658 uuid=eeee-ffff\n")
+            self._write(tmp, "fork-02.txt",
+                        "GEN 1 prng=0.6177 uuid=aaaa-bbbb\n"
+                        "GEN 2 prng=0.5332 uuid=cccc-dddd\n")
+            per_gen = fork_analyze.analyze_by_generation(tmp)
+            # Generations 1 and 2 are comparable (seen in both forks) and identical.
+            self.assertEqual(per_gen["prng"][1]["0.6177"], 2)
+            self.assertEqual(per_gen["prng"][2]["0.5332"], 2)
+            # Generation 3 exists in only one fork, so it is not comparable and
+            # must not be counted as divergence.
+            self.assertEqual(sum(per_gen["prng"][3].values()), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

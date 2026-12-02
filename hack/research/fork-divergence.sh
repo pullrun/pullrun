@@ -56,7 +56,8 @@ VM_KERNEL="${VM_KERNEL:?set VM_KERNEL to the guest vmlinux}"
 [[ -x "$FIRECRACKER" ]] || { echo "error: FIRECRACKER not executable: $FIRECRACKER" >&2; exit 1; }
 [[ -f "$VM_KERNEL" ]] || { echo "error: VM_KERNEL not a file: $VM_KERNEL" >&2; exit 1; }
 
-PULLRUN_GUEST_SEEDER="$GUEST_PROBE" "$PULLRUN_RUNTIME" daemon --socket "$SOCK" \
+PULLRUN_GUEST_SEEDER="$GUEST_PROBE" PULLRUN_GUEST_PROBE="$GUEST_PROBE" \
+  "$PULLRUN_RUNTIME" daemon --socket "$SOCK" \
   --store-root "$STORE" --vm-root "$VM_ROOT" \
   --vm-firecracker "$FIRECRACKER" --vm-kernel "$VM_KERNEL" \
   --vm-mem-mib "${VM_MEM_MIB:-256}" --vm-size-mb "${VM_SIZE_MB:-128}" \
@@ -74,6 +75,48 @@ cli pull "$IMAGE" >/dev/null 2>&1 || true
 # and can be snapshotted. The script is embedded as base64 rather than written
 # as a shell string: nesting quotes through `--cmd` is error-prone, and a
 # mangled script fails as an opaque RPC error.
+# TCP ISN probe: needs AF_PACKET (root in the guest) and is expected to fail
+# gracefully, so a missing capability never breaks the sampler.
+ISN_PROBE=$(cat <<'ISN_EOF' | base64 -w0
+import socket, struct, time
+
+def isn(dst=("10.42.0.1", 3128), iface="eth0", timeout=1.5):
+    try:
+        raw = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0800))
+        raw.bind((iface, 0))
+        raw.settimeout(0.3)
+    except Exception:
+        return "none"
+    conn = socket.socket()
+    conn.setblocking(False)
+    try:
+        conn.connect(dst)
+    except Exception:
+        pass
+    try:
+        sport = conn.getsockname()[1]
+    except Exception:
+        return "none"
+    end = time.time() + timeout
+    while time.time() < end:
+        try:
+            pkt, _ = raw.recvfrom(65535)
+        except Exception:
+            continue
+        ip = pkt[14:]
+        if len(ip) < 20 or ip[9] != 6:
+            continue
+        tcp = ip[((ip[0] & 0x0F) * 4):]
+        if len(tcp) < 20 or struct.unpack("!H", tcp[0:2])[0] != sport:
+            continue
+        if tcp[13] & 0x02:
+            return str(struct.unpack("!I", tcp[4:8])[0])
+    return "none"
+
+print(isn())
+ISN_EOF
+)
+
 SAMPLER=$(cat <<'SAMPLER_EOF' | base64 -w0
 i=0
 : >/samples.txt
@@ -82,13 +125,22 @@ while [ $i -lt 40 ]; do
   BID=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo none)
   MID=$(cat /etc/machine-id 2>/dev/null || cat /var/lib/dbus/machine-id 2>/dev/null || echo none)
   MAC=$(cat /sys/class/net/eth0/address 2>/dev/null || echo none)
-  IP=$(ip -4 -o addr show eth0 2>/dev/null | awk '{print $4}' || echo none)
+  # IPv4 from procfs when `ip` is absent. fib_trie lists local(/32 host) and
+  # broadcast entries together, so take the first address that is not a
+  # broadcast for 10.42.0.0/16 by skipping anything ending .255.
+  IP=$(ip -4 -o addr show eth0 2>/dev/null | awk '{print $4}' | head -1)
+  if [ -z "$IP" ]; then
+    IP=$(awk '/^\|-- /{print $2}' /proc/net/fib_trie 2>/dev/null \
+          | grep -E '^10\.42\.' | grep -v '\.255$' | head -1)
+  fi
+  [ -z "$IP" ] && IP=none
   CR=$(/guest-randcheck 2>/dev/null | grep '^crng=' | cut -d= -f2)
+  ISN=$(python3 /tmp/isn.py 2>/dev/null || echo none)
   UR=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
   # A Python PRNG seeded BEFORE the snapshot: its stream position is inherited,
   # which is the userspace case a kernel-level reseed cannot fix.
   PR=$(python3 -c "import random,sys;random.seed(1337);print([random.random() for _ in range(int(sys.argv[1]))][-1])" "$i" 2>/dev/null || echo none)
-  echo "GEN $i crng=${CR:-unknown} uuid=$(cat /proc/sys/kernel/random/uuid) urand=$UR boot_id=$BID machine_id=$MID mac=$MAC ip=$IP prng=$PR" >>/samples.txt
+  echo "GEN $i crng=${CR:-unknown} uuid=$(cat /proc/sys/kernel/random/uuid) urand=$UR boot_id=$BID machine_id=$MID mac=$MAC ip=$IP prng=$PR isn=${ISN:-none}" >>/samples.txt
   sync
   sleep 1
 done
@@ -102,7 +154,7 @@ SAMPLER_EOF
 # runs, so start it in the background; the guest keeps sampling on its own.
 cli run "$IMAGE" --backend vm --net bridge --name fdiv-parent \
   --cmd /bin/sh --cmd -c \
-  --cmd "echo $SAMPLER | base64 -d >/tmp/s.sh; sh /tmp/s.sh" \
+  --cmd "echo $SAMPLER | base64 -d >/tmp/s.sh; echo $ISN_PROBE | base64 -d >/tmp/isn.py; sh /tmp/s.sh" \
   >"$OUTDIR/parent.log" 2>&1 &
 RUN_PID=$!
 for _ in $(seq 1 120); do

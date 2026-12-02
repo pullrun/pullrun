@@ -68,7 +68,8 @@ becomes visible.
 | samples per fork | 40 (last few lag: 37, 29, 20) |
 | `uuid` minted post-restore | 209 distinct, **11 duplicated x8** (once per fork) |
 | `/dev/urandom` 16-byte draws | 209 distinct, **11 duplicated x8** |
-| Python PRNG seeded before the snapshot | **1 distinct value, duplicated** |
+| Python PRNG, compared per generation | **24/24 generations identical in every fork** |
+| `uuid`, same per-generation comparison | 4/24 generations identical (kernel RNG recovers) |
 | `boot_id` | **shared** — identical in all 8 forks |
 | `mac` | **shared** — `aa:fc:0a:2a:00:02` |
 | `ip` | **shared** — `10.42.0.2/16` |
@@ -79,12 +80,28 @@ Three readings matter for the paper:
 1. **Kernel-level duplication is present** — 11 UUIDs and 11 urandom draws recur
    exactly once per fork. Every duplicate appearing xN and no count in between is
    the signature of inherited state, not collision.
-2. **Userspace state is worse and is the unfixable half.** A Python PRNG seeded
-   *before* the snapshot yields **one distinct value across all 8 forks**. A
-   kernel-level reseed (VMGenID, or host entropy via `RNDADDENTROPY`) does not
-   touch this by construction, which is exactly the gap the AWS mechanisms paper
-   leaves open and the justification for a guest-agent reseed barrier.
-3. **The guest's identity is entirely shared, though the fabric is not.** Each
+2. **Userspace state is the unfixable half.** Comparing forks at the *same*
+   generation index, a Python PRNG seeded before the snapshot yields an
+   identical value in **24/24 comparable generations**, while `uuid` matches in
+   only 4/24. A kernel-level reseed (VMGenID, or host entropy via
+   `RNDADDENTROPY`) cannot touch userspace stream position by construction,
+   which is exactly the gap the AWS mechanisms paper leaves open and the
+   justification for a guest-agent reseed barrier.
+3. **Userspace PRNG state is inherited, and it is the correct comparison that
+   shows it.** Sampling per generation and comparing forks at the *same* index:
+   **24/24 comparable generations produce an identical Python PRNG value in every
+   fork**, while only **4/24 generations do so for `uuid`**. That contrast is the
+   paper's core claim in one line — the kernel RNG is seeded and advances, so
+   UUIDs diverge after the first few draws, but a userspace stream position is
+   copied verbatim by the snapshot and never recovers on its own. A *global*
+   distinct-value count cannot see this: forks that reach different iteration
+   counts report different values purely because they sit at different stream
+   positions, which is why `fork-analyze.py` now also reports a per-generation
+   comparison. (An earlier revision of this file quoted "1 distinct prng value
+   across 8 forks" from the global count; that reading was position-dependent and
+   is superseded by the per-generation 24/24 result.)
+
+4. **The guest's identity is entirely shared, though the fabric is not.** Each
    fork does get its own tap (`fc-<id>`) and its own bridge (`pf-<id>`), so
    duplicate guest addresses do not collide at L2/L3 today. What the guest sees
    is identical: `boot_id`, MAC (`AA:FC:0A:2A:00:02`) and IP (`10.42.0.2`). So
@@ -108,6 +125,29 @@ duplicates. The same reconciliation holds for `urand`.
 
 Note the earlier claim in this file that forks "share a writable filesystem" was
 fixed (see below); what remains shared is *identity and PRNG state*, not storage.
+
+## Probes that do not work yet (do not cite)
+
+Two samplers are wired but not producing data, and they must not be reported as
+findings:
+
+- **`isn` (TCP initial sequence number)** returns `none` in every guest tried.
+  The probe uses `AF_PACKET` with `SOCK_RAW`, which needs `CAP_NET_RAW` and a
+  visible interface; it has not been confirmed working even where Python is
+  present. Treat TCP ISN as unmeasured.
+- **`ip`** returns `none` on images without the `ip` command (Debian slim,
+  `python:3.12-slim`) and the `/proc/net/fib_trie` fallback is unreliable — it
+  first reported the broadcast address `10.42.255.255`. Fix before citing.
+
+Also worth recording, because it produced misleading rows before being caught:
+`machine_id` is genuinely **absent** on the images tried. Alpine has no file,
+and `ubuntu:24.04` ships a **0-byte** `/etc/machine-id` until systemd populates
+it. So `machine_id=none` is a property of those images, not evidence that the
+field is re-identified.
+
+Similarly, `python:3.12-slim` needs at least a 256 MiB rootfs; at 128 MiB
+`mkfs.ext4` fails with "Could not allocate block" while populating the image,
+which surfaces as a confusing harness failure rather than a size error.
 
 ## First result (2026-12-02)
 
