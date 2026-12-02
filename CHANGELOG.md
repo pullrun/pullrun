@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.11.5 — 2026-12-02
+
+- Fork safety: VMs now attach a `virtio-rng` entropy device, rebase the
+  guest clock on restore (`clock_realtime`, with fallback), and mix
+  device entropy into `/dev/urandom` from guest `init` before the
+  workload runs. Guest IP/MAC are still inherited on fork.
+- Snapshots: `create_diff_snapshot` (KVM dirty-page, developer preview,
+  needs merging with a base) and `create_snapshot_fast`
+  (`sync_snapshot_files=false`). Full snapshots fsync explicitly.
+- Docs: new backend × feature matrix (`docs/MATRIX.md`) and Apple VZ
+  snapshot feasibility (`docs/APPLE_SNAPSHOTS.md`).
+- Claims: README restore figures corrected to ~150 ms single restore and
+  142–483 ms under 9-way fork contention; fuzz cadence corrected to
+  weekly; CRI 1.38 delta documented.
+- Deps: `rcgen` 0.13.2 → 0.14.10.
+
 ## 0.11.4 — 2026-12-01
 
 - Security: update `rcgen` 0.11.3 → 0.13.2 and `ring` 0.16.20 →

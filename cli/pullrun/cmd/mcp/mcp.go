@@ -94,7 +94,7 @@ func NewServer(client GRPCClientProvider) *Server {
 
 	mcpSrv := server.NewMCPServer(
 		"pullrun",
-		"0.11.4",
+		"0.11.5",
 		server.WithResourceCapabilities(true, false),
 		server.WithLogging(),
 	)
