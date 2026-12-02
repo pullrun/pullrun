@@ -87,12 +87,45 @@ Verified on the Linux KVM host with the fixes below applied:
   upstream and injects `Authorization: testsecret`
 - guest `/dev/urandom` and `getrandom` do not block
 
-**Not resolved:** a guest `curl https://…` receives the 200 and then
-never sends a TLS ClientHello, and `--max-time` does not fire, so the
-process hangs until the VM is reaped. `-k` behaves identically, so it is
-not certificate validation. `nc` over the same path works. This is the
-one remaining unknown before guest credential injection can be called
-working.
+### Root cause: the guest CRNG never seeds
+
+A guest `curl https://…` receives `200 Connection Established`, then stops
+before sending a TLS ClientHello. `--max-time` does not fire; only
+SIGKILL ends it. `-k` behaves identically, so it is not certificate
+validation, and a raw `CONNECT` over `nc` works.
+
+The guest is blocking in `getrandom()`. Verified in the guest:
+
+| Probe | Result |
+|---|---|
+| `timeout 4 dd if=/dev/random bs=1 count=1` | killed by SIGTERM (143) — blocked |
+| `timeout 4 head -c 4 /dev/random` | killed by SIGTERM (143) — blocked |
+| `dd if=/dev/urandom` | succeeds (urandom never blocks when unseeded) |
+| guest boot log | `crng_init=0`, never reaches 1 |
+| `/dev/hwrng` | absent |
+
+`getrandom()` blocks until the CRNG is initialized, and that wait is not
+interruptible by the workload's own timers. TLS setup is the first thing
+that needs it, which is why the tunnel opens and then nothing happens.
+
+The shipped guest kernel (`~/.pullrun/kernels/vmlinux-firecracker`) has
+**no** `CONFIG_HW_RANDOM_VIRTIO` and **no** `CONFIG_RANDOM_TRUST_CPU`, so
+neither the configured `entropy` device nor `random.trust_cpu=on` can
+seed it. This is a kernel-configuration bug, not a proxy bug, and it
+affects **every** VM workload that needs randomness (TLS, ssh, key
+generation) — not just credential injection.
+
+Required guest kernel options:
+
+```
+CONFIG_HW_RANDOM=y
+CONFIG_HW_RANDOM_VIRTIO=y   # makes the `entropy` device produce /dev/hwrng
+CONFIG_RANDOM_TRUST_CPU=y   # lets random.trust_cpu=on seed from RDRAND
+```
+
+`random.trust_cpu=on` is now passed on the guest command line. It is
+inert on the current kernel and becomes effective once the kernel is
+rebuilt with the options above.
 
 ## Guest HTTPS: fixed defects (2026-12-02)
 

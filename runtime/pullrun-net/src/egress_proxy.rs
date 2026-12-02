@@ -196,7 +196,7 @@ impl CredentialProxy {
             let proxy = self.clone();
             tokio::spawn(async move {
                 if let Err(e) = proxy.handle(stream).await {
-                    tracing::debug!(%peer, error = %e, "egress proxy connection ended");
+                    tracing::warn!(%peer, error = %e, "egress proxy connection ended");
                 }
             });
         }

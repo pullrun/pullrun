@@ -335,7 +335,20 @@ pub fn firecracker_config(
     mem_mib: u32,
 ) -> serde_json::Value {
     let mut boot_args =
-        String::from("console=ttyS0 reboot=k panic=1 pci=off root=/dev/vda rw init=/init");
+        // `random.trust_cpu=on` asks the guest to credit the CPU RNG when
+        // seeding its CRNG. It only takes effect when the guest kernel is
+        // built with CONFIG_RANDOM_TRUST_CPU; it is harmless otherwise.
+        //
+        // This matters more than it looks: when a microVM's CRNG never gets
+        // initialized, `getrandom()` blocks forever, so any workload doing
+        // TLS or key generation hangs — and the block cannot be interrupted
+        // by the workload's own timeouts, only by SIGKILL. The companion
+        // requirement is CONFIG_HW_RANDOM_VIRTIO for the `entropy` device
+        // configured below. See docs/SNAPSHOTS.md.
+        String::from(
+            "console=ttyS0 reboot=k panic=1 pci=off random.trust_cpu=on \
+             root=/dev/vda rw init=/init",
+        );
     let mut net_interfaces = vec![];
     if let Some(net) = vm_net {
         boot_args.push(' ');
