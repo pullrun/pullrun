@@ -95,21 +95,41 @@ Measured in a live guest with `tools/guest-randcheck`, a non-blocking probe
 
 | Signal | Value | Reading |
 |---|---|---|
-| `crng` | **unseeded** | `EAGAIN`, not a blocked read |
-| `entropy_avail` | **0** | no entropy credited at all |
-| `rdrand` | **yes** | the guest CPU *does* expose a hardware RNG |
+| `kernel` | **4.14.174** | pre-5.4 guest kernel |
+| `crng` | unseeded | `EAGAIN`, not a blocked read |
+| `entropy_avail` | 0 | no entropy credited |
+| `rdrand` | yes | guest CPU exposes a hardware RNG |
 | `rdseed` | no | — |
-| `clocksource` | **kvm-clock** | a usable cycle counter exists |
+| `clocksource` | kvm-clock | a usable cycle counter exists |
 | `hwrng` | absent | no virtio-rng device/driver |
-| `trust_cpu_arg` | present | `random.trust_cpu=on` *was* on the cmdline |
+| `trust_cpu_arg` | present | `random.trust_cpu=on` was on the cmdline |
 
-This settles the question the earlier note left open, and it **refutes** both
-"no RDRAND in the guest" and "no usable cycle counter": RDRAND is present and
-the clocksource is kvm-clock. The guest still credits zero entropy, so the
-shipped kernel has neither `CONFIG_HW_RANDOM_VIRTIO` (no `hwrng`) nor a
-working `random.trust_cpu` early_param — the boot argument is accepted
-silently and ignored. Under-seeding is therefore structural to this kernel
-build, not a timing artefact.
+The guest kernel is **Linux 4.14.174**, and that is the whole explanation. The
+CPU-RNG crediting path that lets `random.trust_cpu=on` seed the CRNG at boot is
+a 5.4-era addition (in 5.4 the kernel prints "crng done (trusting CPU's
+manufacturer)"); a 4.14 kernel has no such path, so the documented trust hint
+cannot seed it however it is configured. This kernel also lacks the virtio-rng
+driver, hence no `/dev/hwrng`.
+
+So the correct statement is: **the build predates the mechanism, not the
+parser.** An earlier revision of this file said the boot argument was
+"accepted silently and ignored" because the kernel "was not built with" the
+`random.trust_cpu` early_param. That was wrong, and wrong in a way worth
+recording: `early_param("random.trust_cpu", parse_trust_cpu)` is compiled
+unconditionally in `drivers/char/random.c` — there is no `#ifdef` around it —
+and `CONFIG_RANDOM_TRUST_CPU` only supplies the default through
+`IS_ENABLED()`. Every kernel parses the argument. Two corrections here agree:
+the option is not the gate, and the gate is not the parser.
+
+Practical consequences:
+
+- Shipping a 4.14 guest means **any** VM workload needing randomness can block:
+  TLS, ssh, key generation. This is a kernel-version defect, not a feature flag.
+- The fix is either a newer guest kernel (5.4+ with `CONFIG_HW_RANDOM_VIRTIO`
+  and `CONFIG_RANDOM_TRUST_CPU`) or host-seeded entropy via the guest agent
+  using `RNDADDENTROPY`, which works on 4.14.
+- Paper A wording must say "4.14.174 guest kernel, predating CRNG fast-init",
+  not "argument ignored".
 
 ### Earlier unproven hypothesis (superseded)
 

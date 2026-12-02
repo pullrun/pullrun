@@ -23,6 +23,10 @@ const EAGAIN: i32 = 11;
 fn main() {
     // The CRNG probe comes first: it is the only line that can distinguish
     // "unseeded" from "no device at all".
+    // The kernel version decides which random.c semantics apply: pre-5.4 the
+    // CRNG fast-init path and /dev/random behaviour differ, so a probe result
+    // is not interpretable without it.
+    println!("kernel={}", read_trimmed("/proc/sys/kernel/osrelease"));
     println!("crng={}", crng_state());
 
     println!("entropy_avail={}", read_trimmed("/proc/sys/kernel/random/entropy_avail"));
