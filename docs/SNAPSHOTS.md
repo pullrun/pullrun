@@ -5,7 +5,34 @@ state + rootfs) and restore it into a fresh workload. This is the
 foundation for suspend/resume actors: idle agents can be snapshotted,
 their compute released, and resumed later from memory.
 
-## Re-measured on a real agent image (2026-12-02)
+## Re-measured with real session state (2026-12-02)
+
+The interpreter-state measurement below was superseded by one with genuine
+live agent state: a 512 MiB `python:3.12-slim` guest holding 4,000 loaded
+documents and a 20,000-entry session cache (verified in-guest: `LIVE_OK 4000
+20000`).
+
+| Measurement | VM A | VM B (independent, same image + workload) |
+|---|---|---|
+| Unique pages, first snapshot | **999** | **757 new** |
+| Payload (`pages x 64 KiB`) | 62.4 MiB | — |
+| Capture | 233 ms | 246 ms |
+| **Sharing** | — | **90.8%** of pages already present |
+
+Store after both VMs: **1,756 pages / 109.8 MiB payload**. `du -sb` reports
+109.8 MiB too, i.e. bytes/page = 65,572 — so once the payload is this size the
+per-file block overhead that inflated earlier `du` figures is negligible.
+
+The 90.8% is a **cross-VM** number: two VMs that never shared state, which is
+the claim Paper B needs. It is lower than the 93.9% interpreter-state figure and
+lower again than Alpine's 97.6% re-snapshot, which is the expected direction —
+more distinct live data means less sharing. Report 90.8% with the workload
+description attached.
+
+Still not measured: N-way fan-out (N=100) and the cross-host case. Those need
+the P2P path and the network-identity work respectively.
+
+## Earlier: interpreter-state measurement (2026-12-02)
 
 The earlier page-dedup figures used an Alpine tick loop. Re-measured on
 `python:3.12-slim` with a workload that seeds 5,000 `os.urandom` values into a
