@@ -15,6 +15,23 @@ The parent workload runs a bounded loop appending
 `GEN <n> crng=… uuid=… urand=…` to `/samples.txt` and syncing each line, then
 idles; after forking, each fork continues from that exact point.
 
+### Cleanup (do this first and after every run)
+
+Firecracker processes are named **`firecracker-v1.18.0-x86_64`**, not
+`firecracker`, so `pkill -x firecracker` silently matches nothing. Each leaked
+VM holds its guest memory, so a handful of them fill the disk and the next run
+fails with `No space left on device` — which looks like a storage bug in
+Pullrun and is not one. This cost 8 GB on the test host.
+
+```sh
+sudo pkill -f 'firecracker-v'          # the name actually used
+# or, if PIDs were recorded:
+for p in $(pgrep -f 'firecracker-v'); do sudo kill -9 "$p"; done
+```
+
+Verify with `pgrep -c -f 'firecracker-v'` (expect 0) and `df -h` before
+concluding a run failed for a storage reason.
+
 ### Running it
 
 Needs root (tap/bridge/NAT need `CAP_NET_ADMIN`), Linux + `/dev/kvm`,
@@ -92,3 +109,20 @@ shell form is what is verified to work, which is why the generated script exists
 
 Note this is isolation of the *writable image*, not yet of guest identity:
 forks still share `boot_id`, MAC and IP, and inherit the parent's CRNG state.
+
+## Guest kernel capabilities: bounded, not inferred
+
+Earlier revisions of this file guessed at the guest kernel's capabilities. They
+are now bounded by the identified version, so nothing here is speculation:
+
+| Capability | Status on the 4.14.174 guest | Basis |
+|---|---|---|
+| `random.trust_cpu` | absent | introduced in 4.19; `drivers/char/random.c` has zero `trust_cpu` matches at v4.14 and v4.18 |
+| CRNG fast-init crediting | absent | 5.4-era; `crng_init_try_arch_early` has zero matches in v4.14 |
+| virtio-rng driver | absent | empirically confirmed: `hwrng=absent` in the guest even with the `entropy` device configured on the Firecracker side |
+| VMGenID driver | absent | added in 5.18 (ACPI) / 6.10 (DeviceTree), so structurally impossible on 4.14 |
+
+The kernel has no `IKCONFIG` (`IKCFG_ST` count 0), so `.config` cannot be read
+out of the image; the version plus the two empirical checks above are the
+evidence. This is why a per-fork reseed needs a guest agent rather than a
+kernel mechanism: on this kernel nothing signals a resumed guest.

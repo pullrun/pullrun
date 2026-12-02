@@ -15,13 +15,17 @@ documents and a 20,000-entry session cache (verified in-guest: `LIVE_OK 4000
 | Measurement | VM A | VM B (independent, same image + workload) |
 |---|---|---|
 | Unique pages, first snapshot | **999** | **757 new** |
-| Payload (`pages x 64 KiB`) | 62.4 MiB | — |
-| Capture | 233 ms | 246 ms |
+| Page payload at 64 KiB/page | 62.4 MiB | — |
+| Capture | 232 ms | 246 ms |
 | **Sharing** | — | **90.8%** of pages already present |
 
-Store after both VMs: **1,756 pages / 109.8 MiB payload**. `du -sb` reports
-109.8 MiB too, i.e. bytes/page = 65,572 — so once the payload is this size the
-per-file block overhead that inflated earlier `du` figures is negligible.
+Store after both VMs: **1,756 pages**. Byte basis, stated once so the digits
+reconcile: page payload is `pages x 64 KiB`, giving **62.4 MiB** for 999 pages
+and **109.7 MiB** for 1,756. `du -sb` reports **62.5** and **109.8 MiB**, i.e.
+65,572 B/page, because each page is a separate file and carries ~36 B of
+filesystem overhead. Both are correct on their own basis; earlier revisions
+mixed the two and produced an off-by-one-digit discrepancy. Cite the 64 KiB
+payload figures for density, and `du` only for disk consumption.
 
 The 90.8% is a **cross-VM** number: two VMs that never shared state, which is
 the claim Paper B needs. It is lower than the 93.9% interpreter-state figure and
