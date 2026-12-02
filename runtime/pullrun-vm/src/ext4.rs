@@ -131,6 +131,23 @@ pub async fn materialize_ext4_rootfs(
         std::fs::write(etc.join("pullrun-ca.pem"), pem)?;
     }
 
+    // Research instrument: optionally drop the non-blocking randomness probe
+    // into the guest. Used to answer "is this guest's CRNG seeded?" without a
+    // blocking shell probe, which hangs Alpine guests because they ship no
+    // `timeout`. Set PULLRUN_GUEST_PROBE to a static musl binary.
+    if let Ok(probe) = std::env::var("PULLRUN_GUEST_PROBE") {
+        let probe = std::path::Path::new(&probe);
+        if probe.is_file() {
+            let dst = work_dir.path().join("guest-randcheck");
+            std::fs::copy(probe, &dst)?;
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&dst, PermissionsExt::from_mode(0o755))?;
+            info!(probe = %probe.display(), "injected guest randomness probe");
+        } else {
+            warn!(probe = %probe.display(), "PULLRUN_GUEST_PROBE is not a file; skipping");
+        }
+    }
+
     // 2. Inject /init using the OCI image's ENTRYPOINT/CMD.
     //    Container images (alpine, ubuntu, etc.) have ENTRYPOINT/CMD
     //    but no /init executable. The kernel boot args pass init=/init,
@@ -168,6 +185,14 @@ pub async fn materialize_ext4_rootfs(
         // and not every guest kernel we boot ships the VMGenID driver, so
         // mix in device entropy before running any workload command.
         // /dev/hwrng exists when the virtio-rng device is attached.
+        // Mount the pseudo-filesystems before the workload runs. Without this
+        // /proc and /sys are empty for the entire workload lifetime, which
+        // breaks ordinary programs (anything reading /proc/cpuinfo,
+        // /proc/sys, /sys/devices) and left the randomness probe unable to
+        // report the guest CPU features.
+        init_content.push_str("mount -t proc proc /proc 2>/dev/null\n");
+        init_content.push_str("mount -t sysfs sysfs /sys 2>/dev/null\n");
+        init_content.push_str("mount -t devtmpfs devtmpfs /dev 2>/dev/null\n");
         init_content.push_str("if [ -c /dev/hwrng ]; then\n");
         init_content
             .push_str("  dd if=/dev/hwrng of=/dev/urandom bs=64 count=1 2>/dev/null || true\n");

@@ -87,7 +87,31 @@ Verified on the Linux KVM host with the fixes below applied:
   upstream and injects `Authorization: testsecret`
 - guest `/dev/urandom` and `getrandom` do not block
 
-### Suspected cause: guest CRNG seeding (NOT proven)
+### Guest CRNG seeding: measured (2026-12-02)
+
+Measured in a live guest with `tools/guest-randcheck`, a non-blocking probe
+(opens `/dev/random` with `O_NONBLOCK`, the portable equivalent of
+`getrandom(GRND_NONBLOCK)`), so nothing can hang:
+
+| Signal | Value | Reading |
+|---|---|---|
+| `crng` | **unseeded** | `EAGAIN`, not a blocked read |
+| `entropy_avail` | **0** | no entropy credited at all |
+| `rdrand` | **yes** | the guest CPU *does* expose a hardware RNG |
+| `rdseed` | no | — |
+| `clocksource` | **kvm-clock** | a usable cycle counter exists |
+| `hwrng` | absent | no virtio-rng device/driver |
+| `trust_cpu_arg` | present | `random.trust_cpu=on` *was* on the cmdline |
+
+This settles the question the earlier note left open, and it **refutes** both
+"no RDRAND in the guest" and "no usable cycle counter": RDRAND is present and
+the clocksource is kvm-clock. The guest still credits zero entropy, so the
+shipped kernel has neither `CONFIG_HW_RANDOM_VIRTIO` (no `hwrng`) nor a
+working `random.trust_cpu` early_param — the boot argument is accepted
+silently and ignored. Under-seeding is therefore structural to this kernel
+build, not a timing artefact.
+
+### Earlier unproven hypothesis (superseded)
 
 A guest `curl https://…` gets `200 Connection Established`, then stops
 before sending a TLS ClientHello. `--max-time` cannot interrupt it and
