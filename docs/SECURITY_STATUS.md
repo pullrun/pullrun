@@ -100,7 +100,18 @@ completely and is why no configuration could have helped:
   `crng_init_try_arch_early` has zero matches in v4.14.
 - No virtio-rng driver: zero `virtio_rng`/`hw_random` strings, no `/dev/hwrng`,
   so the configured `entropy` device is inert.
-- No VMGenID driver: zero `vmgenid` strings.
+- No VMGenID driver: added in 5.18 — zero `vmgenid` refs in
+  `drivers/virt/Makefile` at v5.17, one at v5.18 — so a 4.14 kernel cannot have
+  it.
+
+These are re-runnable rather than remembered:
+`hack/research/verify_kernel_claims.sh` re-fetches the two source files and
+checks all five claims above. It prints each fetch's HTTP status and body size
+and refuses to grep a response that is not `200` with a plausible size, because
+a rate-limited error body also produces `grep -c` = 0 and would otherwise
+impersonate a source check. Verified this run against a 65,398-byte v4.14
+`random.c` (line 707 threshold, line 1908 `getrandom`) and the 250/286-byte
+Makefiles.
 
 Measured with `tools/guest-randcheck` on that kernel:
 
