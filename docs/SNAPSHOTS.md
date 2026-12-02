@@ -87,9 +87,26 @@ snapshot can be forked repeatedly. Earlier figures (3.8 s capture,
 - **Network re-attach works for bridged and slirp restores.** The TAP is
   recreated before `load_snapshot`; inbound proxy rules are not
   re-registered yet.
-- **Forked guests do not get a new identity.** IP, MAC, entropy, and clock
-  are inherited from the snapshot; each fork gets its own isolated L2
-  bridge/TAP, but guest identity re-seeding is not implemented.
+- **Forked guests keep part of their identity.** Each fork gets its own
+  isolated L2 bridge/TAP, and the guest now attaches a `virtio-rng` device
+  that `init` mixes into `/dev/urandom` before running the workload. What is
+  still inherited from the snapshot: **guest IP**, **MAC**, and any userspace
+  PRNG state. The guest clock is rebased on restore when the snapshot carries
+  a kvm-clock realtime clock (`clock_realtime`), and falls back to the
+  snapshot's clock otherwise.
+- **VMGenID is the upstream mechanism and is not wired up here.** Firecracker
+  always updates the VMGenID generation counter on resume and Linux 5.18+
+  reseeds the kernel CSPRNG from it, but that only covers the kernel pool:
+  upstream states that unique identifiers, cached randomness and tokens are
+  still replicated across clones. The `vmlinux-firecracker` guest has no
+  `vmgenid` driver compiled in, so the reseed path we rely on today is the
+  `virtio-rng` mix in `init`. Userspace notification via VMClock
+  (`vm_generation_counter`) needs Linux 7.0-class kernels and is not used.
+- **Diff snapshots exist but are developer preview.** `create_diff_snapshot`
+  writes only pages dirtied since the last snapshot, using KVM dirty-page
+  logging (`track_dirty_pages`). A diff is **not** directly resumable: it must
+  be merged with its base using `firecracker-snapshot-editor merge` first.
+  Full snapshots remain the default for restore paths.
 - **Fork requires Firecracker ≥1.18** for snapshot `network_overrides`.
   Snapshot state also remains bound to the Firecracker format version.
 - **Encrypted, but the key is local.** AES-256-GCM with

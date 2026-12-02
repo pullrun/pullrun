@@ -4,9 +4,9 @@
 
 # **Pullrun**
 
-### *The agent sandbox runtime you own: any OCI image, four isolation tiers, ~100 ms resume, MCP-native, air-gap-ready.*
+### *The agent sandbox runtime you own: any OCI image, four isolation tiers, ~150 ms restore, MCP-native, air-gap-ready.*
 
-**Give every agent task its own sandbox — on your hardware. Pullrun boots any OCI image as a hardened microVM (Firecracker or Apple Silicon), a Linux container, or a dense sandbox group from one content-addressed store. Firecracker memory snapshots restore in **63–119 ms** and actor templates resume in **99–110 ms**, so stateful agents skip boot entirely. Native MCP server, so opencode, Claude Code, and Cursor pull images, run tasks, exec, and resume state directly. The CLI can run without a persistent daemon; the MCP server, sync, and long-lived workloads use the runtime daemon. No overlayfs in the image store. No separate VM images.**
+**Give every agent task its own sandbox — on your hardware. Pullrun boots any OCI image as a hardened microVM (Firecracker or Apple Silicon), a Linux container, or a dense sandbox group from one content-addressed store. Firecracker memory snapshots restore in **~150 ms** (9 concurrent forks land in **142–483 ms**), so stateful agents skip boot entirely. Native MCP server, so opencode, Claude Code, and Cursor pull images, run tasks, exec, and resume state directly. The CLI can run without a persistent daemon; the MCP server, sync, and long-lived workloads use the runtime daemon. No overlayfs in the image store. No separate VM images.**
 
 **One OCI image. Any execution target — agent sandbox, container, Firecracker microVM, Apple Silicon VM, or Kubernetes workload. CLI + runtime under 25 MB.**
 
@@ -59,7 +59,7 @@ pullrun commit <id> task-run-042:latest
 ```
 
 **Key differentiators:**
-- **State that resumes in ~100 ms** — Firecracker `MEMORY` snapshots restore in 63–119 ms ([docs/SNAPSHOTS.md](docs/SNAPSHOTS.md)); golden-template actors suspend/resume in 99–110 ms ([docs/ACTORS.md](docs/ACTORS.md))
+- **State that resumes in ~150 ms** — Firecracker `MEMORY` snapshots restore in ~150 ms for a single restore; nine concurrent fork restores measured 142–483 ms each ([docs/SNAPSHOTS.md](docs/SNAPSHOTS.md)). Earlier 63–119 ms figures predate encryption and page dedup
 - **MicroVM isolation per task** — untrusted agent code runs in its own Firecracker kernel, not a shared-host namespace. Containers and VMs boot from the *same* image, no separate build step
 - **200–500 ms cold boots, sub-200 ms warm** — Firecracker cold ~500 ms, warm pool ~200 ms, containers ~400 ms, Apple Silicon VM ~160 ms
 - **One image, any number of sandboxes** — the DAG store dedupes by content hash. Per-task VMs get reflink clones that share physical image blocks on APFS/btrfs/XFS; group sandboxes share one read-only base and the guest page cache (measured in [docs/GROUPS.md](docs/GROUPS.md))
@@ -234,7 +234,7 @@ AI agents churn through sandboxes by the thousands. Pullrun is built for that ch
 | Strong isolation | Kernel-per-task microVMs for untrusted code; group sandboxes share a guest kernel and are meant for trusted same-tenant tasks |
 | Cheap per-sandbox storage | Base image stored once; reflink clones share blocks (APFS/btrfs/XFS); group sandboxes share one base + page cache |
 | Low memory | Group sandboxes share the guest page cache (measured: 6 MiB warmed once, zero per extra reader); per-task VMs have independent guest memory |
-| Cross-turn state | `commit` for filesystem state; Firecracker memory snapshots restore in 63–119 ms; actor resume 99–110 ms |
+| Cross-turn state | `commit` for filesystem state; Firecracker memory snapshots restore in ~150 ms (single), 142–483 ms under 9-way fork contention |
 | Dense fleets | Sandbox groups: one VM hosting concurrent sandboxes (CLI: `pullrun group`) |
 | Agent-native control | Native **MCP** — `run`, `exec`, `logs`, `build`, `push`, `list_images`, `compose_up`… (15 tools) |
 | Guardrails | ed25519 image signatures, SBOM/CVSS gates, seccomp profiles, read-only rootfs, `no_new_privileges` |
@@ -287,9 +287,11 @@ and writes are discarded when a sandbox exits. See
 [docs/GROUPS.md](docs/GROUPS.md) for semantics, caveats, and the
 reproduction script; [docs/TIERS.md](docs/TIERS.md) compares group,
 per-task VM, and container latency on macOS and Linux, and
-[docs/SNAPSHOTS.md](docs/SNAPSHOTS.md) covers VM memory snapshots, and
+[docs/SNAPSHOTS.md](docs/SNAPSHOTS.md) covers VM memory snapshots,
 [docs/ACTORS.md](docs/ACTORS.md) covers stateful actors and golden
-templates, [docs/EGRESS.md](docs/EGRESS.md) covers fail-closed egress,
+templates, [docs/MATRIX.md](docs/MATRIX.md) is the backend × feature
+matrix, [docs/APPLE_SNAPSHOTS.md](docs/APPLE_SNAPSHOTS.md) records the
+Apple snapshot feasibility, [docs/EGRESS.md](docs/EGRESS.md) covers fail-closed egress,
 [docs/SECURITY_STATUS.md](docs/SECURITY_STATUS.md) tracks verified
 security properties, and [docs/CRI.md](docs/CRI.md) documents the
 Kubernetes 1.37 CRI shim and conformance status.

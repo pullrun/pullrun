@@ -14,7 +14,7 @@ is not proven; "Future" means not implemented.
 | Daemon transport | **UDS default; TCP opt-in** | `--socket host:port` serves plaintext TCP without peer-credential checks (SDK workaround); UDS remains recommended |
 | Safe VM default | **Met** | `run --backend vm` starts isolated; `--net slirp`/`--trusted` opt in |
 | Daemon panic surface | **Partial** | non-test `unwrap()` denied in store/runtime; refcount lock recovers poison; no full audit |
-| Fuzzing | **Met (parser)** | `runtime/pullrun-oci/fuzz` RelPath target; 23,728,225 runs in 121 s on Linux CI, no crash |
+| Fuzzing | **Met (parser)** | `runtime/pullrun-oci/fuzz` RelPath target, **weekly** (Mondays 03:17 UTC, 120 s per run) not nightly; 23,728,225 runs in 121 s on Linux CI, no crash. One target only — not a whole-runtime fuzz campaign |
 | Sandbox groups | **In Progress** | one VM, per-sandbox mount/net/UTS/IPC + tmpfs overlay; shared guest kernel |
 | Immutable image bases | **Met** | one flattened base per digest; CoW clones; no hardlinks; GC |
 | VM memory snapshot | **Met** (Linux) | state + memory + rootfs; restore verified (`tick 2 → 3`) |
@@ -26,9 +26,11 @@ is not proven; "Future" means not implemented.
 | Credential injection | **Met** (rootful containers); VM env/CA verified | HTTPS MITM proxy injects headers from the secret store; verified `Authorization: Bearer …` host-side. VM guests receive proxy env + public CA, but guest HTTPS through the proxy is still open. Rootless egress is blocked |
 | No ambient credentials | **Partial** | egress-credential workloads hold no secret; explicit `--secret` mounts still place secrets in the sandbox; snapshots contain guest memory |
 | Snapshot encryption / integrity | **Partial** | AES-256-GCM at rest + SHA-256 per file; key sits in `<store>/snapshots.key` (0600), no KMS/HSM |
+| Fork identity reseed | **Partial** | forks get a fresh tap/bridge and a virtio-rng device, and the guest init mixes device entropy into `/dev/urandom`; guest IP/MAC still come from the snapshot, and no VMGenID/VMClock userspace notification is wired yet |
 | Workload identity | **Future** | no SPIFFE/JWT issuance |
 | Egress audit events | **Partial** | Firecracker/rootful denials emit rate-limited kernel log lines (`pullrun-audit <id>`, SRC/DST/DPT); no structured event stream |
 | Snapshot GC / size accounting | **Partial** | manual `snapshot rm`; no automatic retention |
+| Incremental capture | **Partial** | diff snapshots exposed in the library (`create_diff_snapshot`) with `track_dirty_pages` enabled; upstream marks diff snapshots developer preview and they must be merged with a base before resume |
 | Multi-tenancy | **Single-node only** | no cluster scheduler, quotas, or tenant isolation |
 | Metrics | **Met (basic)** | Prometheus endpoint now includes snapshot/actor latency counters |
 

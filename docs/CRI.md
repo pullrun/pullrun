@@ -86,6 +86,29 @@ A full 142-spec run is not yet a gate: it hits the 20-minute cap and
 includes optional benchmark/event/feature specs. The per-suite results
 above are the authoritative conformance evidence. All CRI suite groups now pass; the 50-spec conformance subset is the release gate.
 
+## Kubernetes 1.38 delta (upcoming)
+
+Kubernetes 1.38 reached `v1.38.0-beta.0` on 2026-11-06 and is expected to
+ship in mid-December 2026. The CRI surface grows in that release:
+
+| Addition | Kind |
+|---|---|
+| `PullSecurityProfile`, `ListSecurityProfiles`, `RemoveSecurityProfile` | 3 new RuntimeService RPCs |
+| `SecurityProfileBase`, `SecurityProfileInfo`, `CgroupNamespace`, `CgroupMountMode` | new messages |
+| `cgroup_namespaces`, `cgroup_mount_mode`, `seccomp_profile_oci` | RuntimeFeatures flags |
+
+We are **not** on `k8s.io/cri-api v0.38.0-beta.0` yet on purpose:
+
+- it is a beta API, and `cri-tools` has no 1.38 `critest` release
+  (latest is `v1.37.0`, 2026-09-01), so there is no conformance gate to
+  validate against;
+- `v0.38.0-beta.0` raises the module's Go requirement to 1.26, so the
+  upgrade is a toolchain bump, not a dependency bump.
+
+Because the shim embeds `UnimplementedRuntimeServiceServer`, a 1.38 client
+calling the new RPCs receives `Unimplemented` rather than a crash or a
+silent success. The upgrade lands with the 1.38 GA + critest pair.
+
 ## Known gaps
 
 - Pod-level cgroup parent and pod overhead/resources are recorded but

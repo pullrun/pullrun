@@ -163,6 +163,15 @@ pub async fn materialize_ext4_rootfs(
             }
         };
         let mut init_content = String::from("#!/bin/sh\n");
+        // Snapshot clones resume with the parent's CRNG state. The guest
+        // kernel only reseeds itself when it handles a VMGenID interrupt,
+        // and not every guest kernel we boot ships the VMGenID driver, so
+        // mix in device entropy before running any workload command.
+        // /dev/hwrng exists when the virtio-rng device is attached.
+        init_content.push_str("if [ -c /dev/hwrng ]; then\n");
+        init_content
+            .push_str("  dd if=/dev/hwrng of=/dev/urandom bs=64 count=1 2>/dev/null || true\n");
+        init_content.push_str("fi\n");
         for kv in &options.env {
             if kv.starts_with("PULLRUN_CA_PEM=") {
                 continue;
@@ -338,8 +347,15 @@ pub fn firecracker_config(
         ],
         "machine-config": {
             "vcpu_count": vcpus,
-            "mem_size_mib": mem_mib
+            "mem_size_mib": mem_mib,
+            // Required for KVM-backed diff snapshots: without it Firecracker
+            // falls back to mincore(2) and produces larger, less precise diffs.
+            "track_dirty_pages": true
         },
+        // virtio-rng. Snapshot clones inherit the guest CRNG state, so a
+        // fork needs a real entropy source to diverge from its parent.
+        // Firecracker draws these bytes from its own CSPRNG.
+        "entropy": {},
         "network-interfaces": net_interfaces
     })
 }
@@ -368,6 +384,30 @@ mod tests {
         assert_eq!(cfg["network-interfaces"].as_array().unwrap().len(), 0);
         let boot = cfg["boot-source"]["boot_args"].as_str().unwrap();
         assert!(!boot.contains("ip="), "unexpected network boot arg: {boot}");
+    }
+
+    #[test]
+    fn config_enables_entropy_and_dirty_page_tracking() {
+        let cfg = firecracker_config(
+            "vm-test",
+            Path::new("/tmp/vmlinux"),
+            Path::new("/tmp/rootfs.ext4"),
+            None,
+            1,
+            256,
+        );
+        // Clones inherit the parent CRNG, so the guest needs a virtio-rng
+        // device to diverge after a fork.
+        assert!(
+            cfg.get("entropy").is_some(),
+            "entropy device must be configured so snapshot clones can reseed"
+        );
+        // Diff snapshots are only exact when KVM dirty-page tracking is on.
+        assert_eq!(
+            cfg["machine-config"]["track_dirty_pages"].as_bool(),
+            Some(true),
+            "track_dirty_pages must be enabled for diff snapshots"
+        );
     }
 
     fn sample_net(tap: &str, ip: Ipv4Addr) -> VmNetwork {

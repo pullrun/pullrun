@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, RwLock};
 
-use rcgen::{BasicConstraints, Certificate, CertificateParams, DnType, IsCa, KeyPair};
+use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair};
 use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::server::{ClientHello, ResolvesServerCert};
 use rustls::sign::CertifiedKey;
@@ -60,8 +60,9 @@ impl ResolvesServerCert for HostCertResolver {
 
 /// Runtime CA and per-host leaf certificate cache.
 pub struct Ca {
-    cert: Certificate,
-    key: KeyPair,
+    /// CA parameters, key and certificate. `CertifiedIssuer` owns all three,
+    /// which is what rcgen 0.14 needs to sign leaves.
+    issuer: CertifiedIssuer<'static, KeyPair>,
     cache: Mutex<HashMap<String, Arc<CertifiedKey>>>,
 }
 
@@ -79,17 +80,16 @@ impl Ca {
             .distinguished_name
             .push(DnType::CommonName, "Pullrun Egress CA");
         let key = KeyPair::generate().map_err(|e| e.to_string())?;
-        let cert = params.self_signed(&key).map_err(|e| e.to_string())?;
+        let issuer = CertifiedIssuer::self_signed(params, key).map_err(|e| e.to_string())?;
         Ok(Self {
-            cert,
-            key,
+            issuer,
             cache: Mutex::new(HashMap::new()),
         })
     }
 
     /// PEM-encoded CA certificate, for mounting into sandboxes.
     pub fn pem(&self) -> String {
-        self.cert.pem()
+        self.issuer.pem()
     }
 
     fn leaf(&self, host: &str) -> Result<Arc<CertifiedKey>, String> {
@@ -99,7 +99,7 @@ impl Ca {
         let params = CertificateParams::new(vec![host.to_string()]).map_err(|e| e.to_string())?;
         let leaf_key = KeyPair::generate().map_err(|e| e.to_string())?;
         let leaf = params
-            .signed_by(&leaf_key, &self.cert, &self.key)
+            .signed_by(&leaf_key, &self.issuer)
             .map_err(|e| e.to_string())?;
         let cert_der = leaf.der().clone();
         let key_der = PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(leaf_key.serialize_der()));

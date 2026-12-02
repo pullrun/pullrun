@@ -155,6 +155,57 @@ impl FirecrackerApi {
         state_path: &Path,
         mem_path: &Path,
     ) -> Result<(), String> {
+        self.create_snapshot_of_type(state_path, mem_path, "Full")
+            .await
+    }
+
+    /// Write a diff snapshot: only pages dirtied since the last snapshot.
+    ///
+    /// Diff snapshots are not directly resumable. They must be merged with
+    /// their base via `firecracker-snapshot-editor merge --base-path <base>
+    /// --diff-path <diff> --output-path <full>` before `load_snapshot`.
+    /// Upstream marks diff snapshots as developer preview.
+    pub async fn create_diff_snapshot(
+        &self,
+        state_path: &Path,
+        mem_path: &Path,
+    ) -> Result<(), String> {
+        self.create_snapshot_of_type(state_path, mem_path, "Diff")
+            .await
+    }
+
+    async fn create_snapshot_of_type(
+        &self,
+        state_path: &Path,
+        mem_path: &Path,
+        snapshot_type: &str,
+    ) -> Result<(), String> {
+        self.request(
+            "PUT",
+            "/snapshot/create",
+            Some(json!({
+                "snapshot_type": snapshot_type,
+                "snapshot_path": state_path.to_string_lossy(),
+                "mem_file_path": mem_path.to_string_lossy(),
+                // fsync the artifacts before returning. Durability is the
+                // right default for a restore point that outlives the host
+                // process; the fast path is opt-in via `create_snapshot_fast`.
+                "sync_snapshot_files": true,
+            })),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Full snapshot without the fsync barrier.
+    ///
+    /// Writes return as soon as the data is in the host page cache, which is
+    /// safe for same-host restores but does not survive a host crash.
+    pub async fn create_snapshot_fast(
+        &self,
+        state_path: &Path,
+        mem_path: &Path,
+    ) -> Result<(), String> {
         self.request(
             "PUT",
             "/snapshot/create",
@@ -162,6 +213,7 @@ impl FirecrackerApi {
                 "snapshot_type": "Full",
                 "snapshot_path": state_path.to_string_lossy(),
                 "mem_file_path": mem_path.to_string_lossy(),
+                "sync_snapshot_files": false,
             })),
         )
         .await
@@ -194,6 +246,15 @@ impl FirecrackerApi {
                 "backend_type": "File",
             },
             "enable_diff_snapshots": false,
+            // Advance the guest wall clock to the host clock on resume.
+            // Without this a fork keeps the snapshot's clock, so guests
+            // can disagree about the current time by hours. Requires a
+            // kvm-clock guest on host Linux >= 5.16; we retry without it
+            // if the host rejects the request.
+            "clock_realtime": resume,
+            // Keep KVM dirty-page logging on across the restore so a
+            // subsequent diff snapshot is exact rather than mincore-based.
+            "track_dirty_pages": true,
             "resume_vm": resume,
         });
         if let Some(tap) = tap_override {
@@ -202,16 +263,27 @@ impl FirecrackerApi {
                 "host_dev_name": tap,
             }]);
         }
-        self.request("PUT", "/snapshot/load", Some(body))
-            .await
-            .map(|_| ())
-            .map_err(|e| {
-                if e.contains("network_overrides") {
-                    "fork restore requires a Firecracker build with snapshot network overrides (tested with v1.18.0)".to_string()
-                } else {
-                    e
-                }
-            })
+        let result = self
+            .request("PUT", "/snapshot/load", Some(body.clone()))
+            .await;
+        // `clock_realtime` only works when the snapshot carries a kvm-clock
+        // realtime clock (host Linux >= 5.16 and a kvm-clock guest). Older
+        // snapshots reject it, so fall back to the snapshot's own clock
+        // rather than failing the restore outright.
+        if let Err(e) = &result {
+            if e.contains("clock_realtime") {
+                tracing::warn!(
+                    error = %e,
+                    "snapshot clock_realtime unsupported; retrying without it"
+                );
+                body.as_object_mut().map(|m| m.remove("clock_realtime"));
+                return self
+                    .request("PUT", "/snapshot/load", Some(body))
+                    .await
+                    .map(|_| ());
+            }
+        }
+        result.map(|_| ())
     }
 }
 
