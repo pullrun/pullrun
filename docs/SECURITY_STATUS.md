@@ -87,76 +87,57 @@ Verified on the Linux KVM host with the fixes below applied:
   upstream and injects `Authorization: testsecret`
 - guest `/dev/urandom` and `getrandom` do not block
 
-### Root cause: the guest CRNG never seeds
+### Suspected cause: guest CRNG seeding (NOT proven)
 
-A guest `curl https://…` receives `200 Connection Established`, then stops
-before sending a TLS ClientHello. `--max-time` does not fire; only
-SIGKILL ends it. `-k` behaves identically, so it is not certificate
-validation, and a raw `CONNECT` over `nc` works.
+A guest `curl https://…` gets `200 Connection Established`, then stops
+before sending a TLS ClientHello. `--max-time` cannot interrupt it and
+`-k` behaves the same, so it is not certificate validation. A raw
+`CONNECT` over `nc` gets the 200 correctly, and the host-side proxy
+completes a full TLS request with injected headers, so the proxy is not
+at fault.
 
-The guest is blocking in `getrandom()`. Verified in the guest:
+Observed in the guest, and the limits of that evidence:
 
-| Probe | Result |
-|---|---|
-| `timeout 4 dd if=/dev/random bs=1 count=1` | killed by SIGTERM (143) — blocked |
-| `timeout 4 head -c 4 /dev/random` | killed by SIGTERM (143) — blocked |
-| `dd if=/dev/urandom` | succeeds (urandom never blocks when unseeded) |
-| guest boot log | `crng_init=0`, never reaches 1 |
-| `/dev/hwrng` | absent |
+| Probe | Result | Caveat |
+|---|---|---|
+| `dd if=/dev/random bs=1 count=1` | needed SIGTERM | only proves it was unseeded *at that moment* |
+| `dd if=/dev/urandom` | ok | urandom never blocks when unseeded, so this proves nothing |
+| early boot log | `crng_init=0` | normal at boot; **not** evidence it never seeds |
+| `/dev/hwrng` | absent | the kernel may ship the driver as an unloaded module |
+| 60s wait, then retry | **inconclusive** — workload never ran | see below |
 
-`getrandom()` blocks until the CRNG is initialized, and that wait is not
-interruptible by the workload's own timers. TLS setup is the first thing
-that needs it, which is why the tunnel opens and then nothing happens.
+So "the CRNG never seeds" is **not established**. Since Linux 5.4 a
+blocked reader makes the kernel try to credit entropy from timer jitter,
+so a *permanent* block would imply something else (no usable cycle
+counter, or no RDRAND/RDSEED in the guest CPU). The host is not a nested
+VM (`systemd-detect-virt` reports `none`) and the host CPU advertises
+`rdrand`, but the guest's view was not captured.
 
-The shipped guest kernel (`~/.pullrun/kernels/vmlinux-firecracker`) has
-**no** `CONFIG_HW_RANDOM_VIRTIO` and **no** `CONFIG_RANDOM_TRUST_CPU`, so
-neither the configured `entropy` device nor `random.trust_cpu=on` can
-seed it. This is a kernel-configuration bug, not a proxy bug, and it
-affects **every** VM workload that needs randomness (TLS, ssh, key
-generation) — not just credential injection.
+**A diagnostic probe must not be added here.** Two attempts to print an
+unseeded-CRNG warning from guest `init` both hung boot: the first used
+`timeout`, which Alpine-based images do not ship; the second backgrounded
+the read, which still did not let the workload run. Both were reverted.
+A safe check would be `getrandom(GRND_NONBLOCK)`, which returns `EAGAIN`
+instead of blocking, and needs a binary rather than a shell fragment.
 
-Required guest kernel options:
+### Config claims that were wrong
 
-```
-CONFIG_HW_RANDOM=y
-CONFIG_HW_RANDOM_VIRTIO=y   # makes the `entropy` device produce /dev/hwrng
-CONFIG_RANDOM_TRUST_CPU=y   # lets random.trust_cpu=on seed from RDRAND
-```
+`random.trust_cpu=on` **does** take effect without `CONFIG_RANDOM_TRUST_CPU`:
+that option only sets the default value, and the `early_param` handler
+runs regardless. An earlier note claiming it was inert because the config
+option was missing was incorrect.
 
-`random.trust_cpu=on` is now passed on the guest command line. It is
-inert on the current kernel and becomes effective once the kernel is
-rebuilt with the options above.
+Kernel string counts were also reported against two different images:
+`vmlinux-3.31.0` (local Apple/Asahi aarch64) contains `virtio_rng`/`hwrng`
+strings, while `vmlinux-firecracker` (x86-64) contains none. Those are
+different kernels and were compared loosely. Absence of strings does not
+prove absence of the driver either, since it may be a module.
 
-## Guest HTTPS: fixed defects (2026-12-02)
+`tools/build-kernel-image/firecracker.config` is **untested**; it is a
+starting point, not a validated config. Prefer Firecracker's published
+guest configs under `resources/guest_configs`.
 
-- CONNECT reader over-read and swallowed the client's ClientHello
-- `--egress-credential` value was resolved as a secret *name*, so inline
-  values never worked
-- the peer guard rejected the host's own bridge/public address
-- `mkfs.ext4 --version` probe (no such long option in e2fsprogs; `-d`
-  needs only >= 1.43, not 1.47) produced a false warning on every host
-- the peer guard hit `/proc` on every accept; now cached
+### Credential injection status
 
-## Guest HTTPS: open findings (2026-12-02)
-
-Four defects were found and fixed while wiring credential injection into
-Firecracker guests (CONNECT over-read, inline credential resolution, peer
-guard, stale nftables tables). One VM-guest confirmation is still
-outstanding on the test host, and three further suspects were observed:
-
-1. **`mkfs.ext4 -d` unsupported.** The host has e2fsprogs < 1.47, so the
-   runtime logs `mkfs.ext4 version may not support -d flag` and falls back.
-   When the fallback does not populate `/init`, the guest boots and then
-   hangs with no console output at all — indistinguishable from a network
-   stall unless the log is read.
-2. **Per-VM nftables tables leak.** 36 `inet pullrun_vm_*` tables had
-   accumulated from earlier runs. A stale table carrying a catch-all
-   `drop` for an IP that a later VM reuses silently drops that guest's
-   traffic. Tables need removal on workload stop.
-3. **Host firewall interaction.** With `INPUT policy DROP` (UFW), the
-   runtime's own `inet` table cannot admit proxy traffic on its own; a
-   host-level accept for the bridge subnet to port 3128 is required.
-   This should be installed by the runtime, not left to the operator.
-
-None of the three are fixed yet. Until they are, do not describe guest
+```None of the three are fixed yet. Until they are, do not describe guest
 credential injection as working end to end.

@@ -172,20 +172,6 @@ pub async fn materialize_ext4_rootfs(
         init_content
             .push_str("  dd if=/dev/hwrng of=/dev/urandom bs=64 count=1 2>/dev/null || true\n");
         init_content.push_str("fi\n");
-        // Warn loudly when the guest CRNG is unseeded. getrandom() then
-        // blocks forever and no workload-level timeout can interrupt it, so a
-        // TLS or key-generation workload hangs with no diagnostic at all.
-        // /dev/random blocks exactly when the CRNG is not yet initialized,
-        // which makes it a precise probe.
-        init_content.push_str("if [ -c /dev/random ]; then\n");
-        init_content.push_str(
-            "  if ! timeout 1 dd if=/dev/random of=/dev/null bs=1 count=1 2>/dev/null; then\n",
-        );
-        init_content.push_str(
-            "    echo \"PULLRUN_WARN=guest CRNG is unseeded; getrandom will block and TLS/key generation will hang (guest kernel needs CONFIG_HW_RANDOM_VIRTIO or CONFIG_RANDOM_TRUST_CPU)\" >/dev/ttyS0 2>/dev/null\n",
-        );
-        init_content.push_str("  fi\n");
-        init_content.push_str("fi\n");
         for kv in &options.env {
             if kv.starts_with("PULLRUN_CA_PEM=") {
                 continue;
