@@ -39,26 +39,56 @@ forks. Unit tests: `python3 hack/research/test_fork_analyze.py`, which covers
 the expected failure signature (forks minting identical values) and the
 empty-fork case.
 
-## Known blocker: forks share one writable rootfs
+## First result (2026-12-02)
 
-`snapshot restore --fork` currently points every fork at the **parent's**
-`drive_path`. Two consequences, both confirmed on the test host:
+One memory snapshot of a 256 MiB Alpine guest, restored into 4 forks:
 
-1. `copy_image_file(rootfs_path, drive_path)` copies the file onto itself, so a
-   fork never gets a fresh image.
+| Measure | Value |
+|---|---|
+| forks restored | 4 / 4 |
+| restore latency | 178, 182, 186 ms (+1) |
+| samples per fork | 30 (one lagging at 21) |
+| distinct `uuid` values | 77 |
+| `uuid` values duplicated across forks | **11, each exactly ×4** |
+| distinct `/dev/urandom` 16-byte draws | 77 |
+| `urandom` draws duplicated across forks | **11, each exactly ×4** |
+
+The duplicate counts matching exactly (every duplicate appearing once per fork)
+is the expected signature: the forks resume at the same execution point and mint
+identical "unique" identifiers. That is Figure 1 for Paper A.
+
+The rootfs images confirm isolation: the parent placeholder is 0 bytes and each
+fork owns a separate 128 MiB image.
+
+## Fixed on the way: forks shared one writable rootfs
+
+`snapshot restore --fork` used to point every fork at the parent's `drive_path`.
+Two problems compounded:
+
+1. `copy_image_file(rootfs_path, drive_path)` copied the file onto itself, so no
+   fork ever got a fresh image.
 2. Firecracker records the block-device path **inside the snapshot state**.
-   `SnapshotLoadParams` (upstream swagger) offers `network_overrides` but no
-   drive override, so a fork cannot be pointed at a differently named rootfs.
-   Passing one fails with
-   `Error restoring MMIO devices: Block: Virtio backend error: Error
-   manipulating the backing file: No such file or directory <parent>.ext4`.
+   `SnapshotLoadParams` (upstream swagger) has `network_overrides` and
+   `vsock_override` but **no drive override**, so a fork cannot simply be handed
+   a differently named image — it fails with `Error restoring MMIO devices:
+   Block: Virtio backend error: Error manipulating the backing file: No such
+   file or directory <recorded>.ext4`.
 
-So forks are isolated in memory and network, but **share a writable
-filesystem**. That is a real fork-safety gap and must be fixed before any
-density claim, or any claim that forks are independent. The likely fix is to
-give each fork its own VM directory and launch Firecracker with that directory
-as cwd so a relative drive path resolves per fork; that needs design, not a
-one-line change.
+The fix gives each fork its own image and makes the recorded path resolve to it
+inside a **private mount namespace**:
 
-Until then the harness reports `forks with samples: 0 / N` honestly rather than
-inventing per-fork data.
+- `RestorePaths` carries both `drive` (the fork's own image) and
+  `recorded_drive` (the path baked into the snapshot).
+- The VM layer spawns each fork under
+  `unshare --mount --propagation private` with a generated launch script that
+  does `mount --bind <fork image> <recorded path>` and then `exec`s Firecracker.
+- Capture deletes the parent's image, so a zero-length placeholder is created at
+  the recorded path to satisfy the bind target. No process reads it: inside each
+  namespace it is replaced by that fork's own image, so the shared placeholder is
+  inert.
+
+A raw `mount(2)` in `pre_exec` returned `EINVAL` on this host; the `unshare`
+shell form is what is verified to work, which is why the generated script exists.
+
+Note this is isolation of the *writable image*, not yet of guest identity:
+forks still share `boot_id`, MAC and IP, and inherit the parent's CRNG state.

@@ -433,15 +433,87 @@ fn copy_image_file(src: &std::path::Path, dst: &std::path::Path) -> std::io::Res
     std::fs::copy(src, dst).map(|_| ())
 }
 
+/// Spawn Firecracker with the snapshot's recorded block-device path bound to
+/// this fork's own rootfs image.
+///
+/// Firecracker stores the block device path *inside* the snapshot state and
+/// offers no drive override when loading (`SnapshotLoadParams` carries only
+/// `network_overrides` and `vsock_override`). Copying the image to a per-fork
+/// path is therefore not enough — the load fails with
+/// `Error manipulating the backing file: No such file or directory <path>`.
+///
+/// A private mount namespace with a bind mount makes the recorded path resolve
+/// to the fork's image, so each fork gets its own writable filesystem instead of
+/// sharing the parent's. Without this, `copy_image_file` copies a file onto
+/// itself and every fork can observe and corrupt the others' writes.
+#[cfg(target_os = "linux")]
+fn spawn_firecracker_with_private_rootfs(
+    firecracker: &std::path::Path,
+    api_socket: &std::path::Path,
+    console: std::fs::File,
+    recorded_drive: &std::path::Path,
+    fork_drive: &std::path::Path,
+) -> std::io::Result<tokio::process::Child> {
+    // A launch script is used rather than `pre_exec` + raw `mount(2)`: the
+    // shell form is the one that is actually verified to work with
+    // `unshare --mount --propagation private` (a direct mount(2) in pre_exec
+    // returned EINVAL here), and it keeps argument quoting out of the parent.
+    // `mount --bind` needs its target to exist. The recorded path is the
+    // parent's image, which the snapshot capture already removed, so provide a
+    // zero-length placeholder. No process ever reads it: inside each fork's
+    // private mount namespace it is replaced by that fork's own image, so the
+    // placeholder being shared is harmless.
+    if !recorded_drive.exists() {
+        if let Some(parent) = recorded_drive.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::File::create(recorded_drive)?;
+    }
+
+    let script = recorded_drive.with_extension("launch.sh");
+    let script_body = format!(
+        "#!/bin/sh\n\
+         mount --bind {fork} {target} || exit 97\n\
+         exec {fc} --api-sock {sock}\n",
+        fork = shell_single_quote(&fork_drive.display().to_string()),
+        target = shell_single_quote(&recorded_drive.display().to_string()),
+        fc = shell_single_quote(&firecracker.display().to_string()),
+        sock = shell_single_quote(&api_socket.display().to_string()),
+    );
+    std::fs::write(&script, script_body)?;
+
+    let mut cmd = tokio::process::Command::new("unshare");
+    cmd.arg("--mount")
+        .arg("--propagation")
+        .arg("private")
+        .arg("/bin/sh")
+        .arg(&script);
+    cmd.stdout(console.try_clone()?);
+    cmd.stderr(console);
+    cmd.kill_on_drop(false);
+    cmd.spawn()
+}
+
+/// Quote a string for safe use as a single shell word.
+#[cfg(target_os = "linux")]
+fn shell_single_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
 async fn restore_snapshot_inner(
     exec: &FirecrackerExecutor,
     id: &str,
-    state_path: &std::path::Path,
-    mem_path: &std::path::Path,
-    rootfs_path: &std::path::Path,
-    drive_path: &std::path::Path,
+    paths: pullrun_exec::types::RestorePaths<'_>,
     network: Option<SnapshotNetwork>,
 ) -> Result<ProcessHandle, ExecError> {
+    let state_path = paths.state;
+    let mem_path = paths.mem;
+    let rootfs_path = paths.rootfs;
+    let drive_path = paths.drive;
+    let recorded_drive = paths.recorded_drive;
+    // Only the Linux path rebinds the recorded drive; keep the bindings used on
+    // every target so the non-Linux build does not warn.
+    let _ = (drive_path, recorded_drive);
     let vm_dir = exec.vm_dir(id);
     std::fs::create_dir_all(&vm_dir)?;
     if let Some(parent) = drive_path.parent() {
@@ -524,6 +596,25 @@ async fn restore_snapshot_inner(
             std::fs::remove_file(&api_socket).ok();
         }
         let console_file = std::fs::File::create(&console_path)?;
+        #[cfg(target_os = "linux")]
+        let spawned = match recorded_drive {
+            // A fork: make the snapshot's recorded path resolve to this fork's
+            // own image inside a private mount namespace.
+            Some(recorded) if recorded != drive_path => spawn_firecracker_with_private_rootfs(
+                &exec.config.firecracker_path,
+                &api_socket,
+                console_file,
+                recorded,
+                drive_path,
+            )?,
+            _ => Command::new(&exec.config.firecracker_path)
+                .arg("--api-sock")
+                .arg(&api_socket)
+                .stdout(console_file.try_clone()?)
+                .stderr(console_file)
+                .spawn()?,
+        };
+        #[cfg(not(target_os = "linux"))]
         let spawned = Command::new(&exec.config.firecracker_path)
             .arg("--api-sock")
             .arg(&api_socket)
@@ -1214,42 +1305,18 @@ impl Executor for FirecrackerExecutor {
     async fn restore_snapshot(
         &self,
         id: &str,
-        state_path: &std::path::Path,
-        mem_path: &std::path::Path,
-        rootfs_path: &std::path::Path,
-        drive_path: &std::path::Path,
+        paths: pullrun_exec::types::RestorePaths<'_>,
     ) -> Result<ProcessHandle, ExecError> {
-        restore_snapshot_inner(
-            self,
-            id,
-            state_path,
-            mem_path,
-            rootfs_path,
-            drive_path,
-            None,
-        )
-        .await
+        restore_snapshot_inner(self, id, paths, None).await
     }
 
     async fn restore_snapshot_with_network(
         &self,
         id: &str,
-        state_path: &std::path::Path,
-        mem_path: &std::path::Path,
-        rootfs_path: &std::path::Path,
-        drive_path: &std::path::Path,
+        paths: pullrun_exec::types::RestorePaths<'_>,
         network: SnapshotNetwork,
     ) -> Result<ProcessHandle, ExecError> {
-        restore_snapshot_inner(
-            self,
-            id,
-            state_path,
-            mem_path,
-            rootfs_path,
-            drive_path,
-            Some(network),
-        )
-        .await
+        restore_snapshot_inner(self, id, paths, Some(network)).await
     }
 
     async fn restore_rootfs(

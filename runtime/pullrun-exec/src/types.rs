@@ -498,6 +498,20 @@ pub enum ExecError {
     Oci(#[from] pullrun_oci::OciError),
 }
 
+/// Where a restored workload's files live.
+///
+/// `drive` is the image this workload will write to; `recorded_drive` is the
+/// block-device path stored inside the snapshot. They differ for forks, where
+/// the recorded path is the parent's image and the backend must rebind it.
+#[derive(Debug, Clone, Copy)]
+pub struct RestorePaths<'a> {
+    pub state: &'a std::path::Path,
+    pub mem: &'a std::path::Path,
+    pub rootfs: &'a std::path::Path,
+    pub drive: &'a std::path::Path,
+    pub recorded_drive: Option<&'a std::path::Path>,
+}
+
 #[async_trait]
 pub trait Executor: Send + Sync {
     async fn create(&self, spec: WorkloadSpec) -> Result<ProcessHandle, ExecError>;
@@ -533,13 +547,15 @@ pub trait Executor: Send + Sync {
     }
 
     /// Restore a snapshot into a new workload id.
+    ///
+    /// `drive_path` is where this workload's rootfs image lives;
+    /// `recorded_drive` is the block-device path stored inside the snapshot
+    /// (the parent's image, for a fork). Backends that cannot rebind the path
+    /// ignore it.
     async fn restore_snapshot(
         &self,
         _id: &str,
-        _state_path: &std::path::Path,
-        _mem_path: &std::path::Path,
-        _rootfs_path: &std::path::Path,
-        _drive_path: &std::path::Path,
+        _paths: RestorePaths<'_>,
     ) -> Result<ProcessHandle, ExecError> {
         Err(ExecError::BackendNotAvailable(
             "snapshot restore is only supported by the Firecracker VM backend".into(),
@@ -550,10 +566,7 @@ pub trait Executor: Send + Sync {
     async fn restore_snapshot_with_network(
         &self,
         _id: &str,
-        _state_path: &std::path::Path,
-        _mem_path: &std::path::Path,
-        _rootfs_path: &std::path::Path,
-        _drive_path: &std::path::Path,
+        _paths: RestorePaths<'_>,
         _network: SnapshotNetwork,
     ) -> Result<ProcessHandle, ExecError> {
         Err(ExecError::BackendNotAvailable(

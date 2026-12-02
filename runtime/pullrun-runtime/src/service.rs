@@ -380,16 +380,10 @@ impl Executor for ExecutorRouter {
     async fn restore_snapshot(
         &self,
         id: &str,
-        state_path: &std::path::Path,
-        mem_path: &std::path::Path,
-        rootfs_path: &std::path::Path,
-        drive_path: &std::path::Path,
+        paths: pullrun_exec::types::RestorePaths<'_>,
     ) -> Result<ProcessHandle, ExecError> {
         match &self.vm {
-            Some(vm) => {
-                vm.restore_snapshot(id, state_path, mem_path, rootfs_path, drive_path)
-                    .await
-            }
+            Some(vm) => vm.restore_snapshot(id, paths).await,
             None => Err(ExecError::BackendNotAvailable(
                 "VM backend not configured".into(),
             )),
@@ -399,24 +393,11 @@ impl Executor for ExecutorRouter {
     async fn restore_snapshot_with_network(
         &self,
         id: &str,
-        state_path: &std::path::Path,
-        mem_path: &std::path::Path,
-        rootfs_path: &std::path::Path,
-        drive_path: &std::path::Path,
+        paths: pullrun_exec::types::RestorePaths<'_>,
         network: pullrun_exec::types::SnapshotNetwork,
     ) -> Result<ProcessHandle, ExecError> {
         match &self.vm {
-            Some(vm) => {
-                vm.restore_snapshot_with_network(
-                    id,
-                    state_path,
-                    mem_path,
-                    rootfs_path,
-                    drive_path,
-                    network,
-                )
-                .await
-            }
+            Some(vm) => vm.restore_snapshot_with_network(id, paths, network).await,
             None => Err(ExecError::BackendNotAvailable(
                 "VM backend not configured".into(),
             )),
@@ -5875,6 +5856,17 @@ impl Runtime for RuntimeService {
         } else {
             None
         };
+        // A fork gets its OWN writable rootfs. Firecracker bakes the block
+        // device path into the snapshot and cannot be pointed elsewhere, so the
+        // VM layer bind-mounts this fork's image over the recorded path inside a
+        // private mount namespace. Without it every fork shared the parent's
+        // filesystem.
+        let restored_drive_path = match &self.config.vm_backend {
+            Some(cfg) => ext4_path_for(&cfg.vm_root, &workload_id),
+            None => meta.drive_path.clone(),
+        };
+        let recorded_drive = Some(meta.drive_path.as_path());
+
         let handle = if meta.fidelity == "rootfs" {
             if meta.kernel_path.as_os_str().is_empty() || !meta.kernel_path.exists() {
                 return Err(tonic::Status::failed_precondition(
@@ -5895,10 +5887,13 @@ impl Runtime for RuntimeService {
             self.executor
                 .restore_snapshot_with_network(
                     &workload_id,
-                    &state_path,
-                    &mem_path,
-                    &rootfs_path,
-                    &meta.drive_path,
+                    pullrun_exec::types::RestorePaths {
+                        state: &state_path,
+                        mem: &mem_path,
+                        rootfs: &rootfs_path,
+                        drive: &restored_drive_path,
+                        recorded_drive,
+                    },
                     net,
                 )
                 .await
@@ -5906,10 +5901,13 @@ impl Runtime for RuntimeService {
             self.executor
                 .restore_snapshot(
                     &workload_id,
-                    &state_path,
-                    &mem_path,
-                    &rootfs_path,
-                    &meta.drive_path,
+                    pullrun_exec::types::RestorePaths {
+                        state: &state_path,
+                        mem: &mem_path,
+                        rootfs: &rootfs_path,
+                        drive: &restored_drive_path,
+                        recorded_drive,
+                    },
                 )
                 .await
         }
