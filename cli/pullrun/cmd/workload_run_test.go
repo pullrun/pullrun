@@ -377,3 +377,42 @@ func writeFile(path string, data []byte) error {
 	_, err = f.Write(data)
 	return err
 }
+
+// TestCmdFlagPreservesQuotesAndCommas pins the flag type for --cmd.
+//
+// It must be a StringArray: pflag's StringSlice parses its value as CSV, so a
+// command containing a quote or comma (e.g. `sh -c 'echo "hi", there'`) was
+// rejected with "parse error ... bare \" in non-quoted-field". Repeating the
+// flag once per argv element keeps the arguments verbatim.
+func TestCmdFlagPreservesQuotesAndCommas(t *testing.T) {
+	cmd := NewRunCommand(&RootOptions{})
+	args := []string{
+		"sh", "-c",
+		`echo "quoted, value" >/tmp/x`,
+	}
+	argv := append([]string{"alpine:3.18"}, interleaveCmdFlag(args)...)
+	if err := cmd.ParseFlags(argv); err != nil {
+		t.Fatalf("--cmd rejected a quoted argument: %v", err)
+	}
+	got, err := cmd.Flags().GetStringArray("cmd")
+	if err != nil {
+		t.Fatalf("--cmd is not a StringArray (StringSlice CSV-parses): %v", err)
+	}
+	if len(got) != len(args) {
+		t.Fatalf("got %d args, want %d: %#v", len(got), len(args), got)
+	}
+	for i := range args {
+		if got[i] != args[i] {
+			t.Errorf("arg %d = %q, want %q", i, got[i], args[i])
+		}
+	}
+}
+
+// interleaveCmdFlag renders each argument as its own --cmd flag.
+func interleaveCmdFlag(args []string) []string {
+	out := make([]string, 0, len(args)*2)
+	for _, a := range args {
+		out = append(out, "--cmd", a)
+	}
+	return out
+}

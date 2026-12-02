@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# fork-divergence.sh — Paper A, experiment 1.
+#
+# Restore ONE memory snapshot into N independent forks and measure whether the
+# values a program treats as unique actually diverge. This is the measurement
+# the AWS "Restoring Uniqueness in MicroVM Snapshots" paper motivated but never
+# ran at fork scale.
+#
+# Sampling happens INSIDE each fork, not via `pullrun exec`: a resumed VM
+# resumes mid-execution and the runtime does not offer exec into VM workloads.
+# The parent workload therefore runs a loop that on every iteration appends a
+# fresh sample to /samples.txt and flushes it; after forking, each fork keeps
+# appending on its own per-fork rootfs copy, which is then read from the host
+# with debugfs.
+#
+# Per sample: getrandom() blocked-ness, a fresh UUID, 16 bytes of /dev/urandom,
+# and the loop counter (proves the fork resumed at a specific execution point).
+#
+# Prerequisites: Linux + /dev/kvm, Firecracker, runtime >= 259fe38, the static
+# probe from tools/guest-randcheck, and e2fsprogs (debugfs).
+set -euo pipefail
+
+IMAGE="${1:-alpine:3.18}"
+N="${2:-8}"
+PULLRUN_BIN="${PULLRUN_BIN:-pullrun}"
+PULLRUN_RUNTIME="${PULLRUN_RUNTIME:?set PULLRUN_RUNTIME}"
+GUEST_PROBE="${GUEST_PROBE:?set GUEST_PROBE to the static guest-randcheck}"
+SOCK="${SOCK:?set SOCK}"
+STORE="${STORE:?set STORE}"
+VM_ROOT="${VM_ROOT:?set VM_ROOT}"
+OUTDIR="${OUTDIR:?set OUTDIR}"
+DEBUGFS="${DEBUGFS:-debugfs}"
+
+mkdir -p "$OUTDIR"
+
+# e2fsprogs lives in /usr/sbin, which a stripped PATH loses; the runtime needs
+# mkfs.ext4 to materialize the guest rootfs, and the harness needs debugfs.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:${PATH}"
+for tool in mkfs.ext4 debugfs nft; do
+  command -v "$tool" >/dev/null 2>&1 || echo "warn: $tool not on PATH" >&2
+done
+# VM networking (tap/bridge/NAT) needs CAP_NET_ADMIN.
+if [[ ${EUID:-$(id -u)} -ne 0 ]]; then
+  echo "error: run as root — VM setup needs CAP_NET_ADMIN (tap, bridge, NAT)" >&2
+  exit 1
+fi
+
+cli() { "$PULLRUN_BIN" --direct=false --socket "$SOCK" "$@"; }
+
+# The VM backend needs the Firecracker binary and the guest kernel. Pass them as
+# explicit variables rather than a free-form flag string: a shell-quoted string
+# does not survive every launcher (sudo/env/systemd-run) intact, and a silently
+# dropped --vm-kernel surfaces much later as "backend=vm requires kernel_image".
+FIRECRACKER="${FIRECRACKER:?set FIRECRACKER to the firecracker binary}"
+VM_KERNEL="${VM_KERNEL:?set VM_KERNEL to the guest vmlinux}"
+[[ -x "$FIRECRACKER" ]] || { echo "error: FIRECRACKER not executable: $FIRECRACKER" >&2; exit 1; }
+[[ -f "$VM_KERNEL" ]] || { echo "error: VM_KERNEL not a file: $VM_KERNEL" >&2; exit 1; }
+
+PULLRUN_GUEST_SEEDER="$GUEST_PROBE" "$PULLRUN_RUNTIME" daemon --socket "$SOCK" \
+  --store-root "$STORE" --vm-root "$VM_ROOT" \
+  --vm-firecracker "$FIRECRACKER" --vm-kernel "$VM_KERNEL" \
+  --vm-mem-mib "${VM_MEM_MIB:-256}" --vm-size-mb "${VM_SIZE_MB:-128}" \
+  >"$OUTDIR/daemon.log" 2>&1 &
+DAEMON_PID=$!
+trap 'kill "$DAEMON_PID" 2>/dev/null || true' EXIT
+for _ in $(seq 1 150); do [[ -S "$SOCK" ]] && break; sleep 0.1; done
+[[ -S "$SOCK" ]] || { echo "runtime did not start" >&2; tail -5 "$OUTDIR/daemon.log"; exit 1; }
+
+cli pull "$IMAGE" >/dev/null 2>&1 || true
+
+# The workload samples before and after the snapshot point, so each fork's file
+# shows which generations it inherited and which it minted itself.
+# The parent writes a bounded number of samples, then idles forever so the VM
+# stays running and can be snapshotted. A bounded loop (not an endless one)
+# keeps the workload from depending on streamed I/O once we stop reading.
+PARENT_SCRIPT='i=0
+: >/samples.txt
+while [ $i -lt 30 ]; do
+  i=$((i+1))
+  echo "GEN $i crng=$(/guest-randcheck 2>/dev/null | grep ^crng= || echo crng=unknown) uuid=$(cat /proc/sys/kernel/random/uuid) urand=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d " \n")" >>/samples.txt
+  sync
+  sleep 1
+done
+echo "GEN done" >>/samples.txt
+sync
+while true; do sleep 3600; done'
+
+# `pullrun run` streams the workload's I/O and does not return while the guest
+# runs, so start it in the background; the guest keeps sampling on its own.
+cli run "$IMAGE" --backend vm --net bridge --name fdiv-parent \
+  --cmd /bin/sh --cmd -c --cmd "$PARENT_SCRIPT" >"$OUTDIR/parent.log" 2>&1 &
+RUN_PID=$!
+for _ in $(seq 1 120); do
+  grep -q "^Started" "$OUTDIR/parent.log" 2>/dev/null && break
+  sleep 0.5
+done
+sleep 10
+kill "$RUN_PID" 2>/dev/null || true
+wait "$RUN_PID" 2>/dev/null || true
+sleep 1
+
+SNAP_OUT=$(cli snapshot create fdiv-parent 2>&1)
+printf '%s\n' "$SNAP_OUT" >"$OUTDIR/snapshot.log"
+SNAP=$(printf '%s\n' "$SNAP_OUT" | grep -oE 'snap-[0-9a-f]+' | head -1)
+[[ -n "${SNAP:-}" ]] || { echo "could not parse snapshot id" >&2; cat "$OUTDIR/snapshot.log"; exit 1; }
+echo "snapshot: $SNAP"
+
+# Fork N times; each keeps running the loop on its own rootfs copy.
+: >"$OUTDIR/forks.tsv"
+for i in $(seq 1 "$N"); do
+  f="$OUTDIR/fork-$(printf %02d "$i").log"
+  out=$(cli snapshot restore "$SNAP" --fork 2>&1) || true
+  printf '%s\n' "$out" >"$f"
+  id=$(printf '%s\n' "$out" | grep -oE 'as workload [A-Za-z0-9_-]+' | awk '{print $3}' | head -1)
+  printf '%s\t%s\n' "$(printf %02d "$i")" "${id:-}" >>"$OUTDIR/forks.tsv"
+done
+echo "forks restored (see $OUTDIR/forks.tsv); letting them run"
+sleep 10
+
+# Read samples from each fork's own rootfs image, located by workload id.
+while IFS=$'\t' read -r tag id; do
+  [[ -n "${id:-}" ]] || continue
+  dest="$OUTDIR/fork-$tag.txt"
+  : >"$dest"
+  img=""
+  for cand in "$VM_ROOT/$id.rootfs.ext4" "$VM_ROOT/$id.ext4"; do
+    [[ -f "$cand" ]] && img="$cand" && break
+  done
+  if [[ -z "$img" ]]; then
+    img=$(ls "$VM_ROOT/$id"/*.ext4 2>/dev/null | head -1 || true)
+  fi
+  if [[ -n "$img" && -f "$img" ]]; then
+    $DEBUGFS -R "cat /samples.txt" "$img" 2>/dev/null >>"$dest" || true
+  fi
+done <"$OUTDIR/forks.tsv"
+
+python3 "${ANALYZER:-$(dirname "$0")/fork-analyze.py}" "$OUTDIR" "$N"
+echo "results: $OUTDIR"

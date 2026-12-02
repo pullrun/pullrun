@@ -462,7 +462,10 @@ an OCI image via --kernel-image=<ref>.`,
 	cmd.Flags().StringSliceVar(&allowInbound, "allow-inbound", nil, "Allow inbound port (e.g. 8080)")
 	cmd.Flags().StringSliceVarP(&publishPorts, "publish", "p", nil, "Publish host:container port (e.g. 8080:80, or just 8080)")
 	cmd.Flags().StringSliceVarP(&envVars, "env", "e", nil, "Environment variables (KEY=VALUE)")
-	cmd.Flags().StringSliceVar(&command, "cmd", nil, "Override entrypoint command")
+	// StringArray, not StringSlice: StringSlice parses its value as CSV, so any
+	// command containing a quote or comma is rejected with a confusing CSV parse
+	// error. Repeat --cmd once per argv element instead.
+	cmd.Flags().StringArrayVar(&command, "cmd", nil, "Override entrypoint command (repeat per argument)")
 	cmd.Flags().Uint64Var(&cpuMillicores, "cpu", 1000, "CPU millicores (1000 = 1 vCPU)")
 	cmd.Flags().Uint64Var(&memoryBytes, "memory", 512*1024*1024, "Memory limit in bytes")
 	cmd.Flags().StringVar(&networkMode, "net", "isolated", "Network mode: isolated|host|none|slirp")

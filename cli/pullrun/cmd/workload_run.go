@@ -89,7 +89,8 @@ blocks until the workload exits or the user detaches with ^C.`,
 		},
 	}
 
-	cmd.Flags().StringSliceVarP(&command, "cmd", "c", nil, "Command to run inside the workload (overrides entrypoint)")
+	// StringArray keeps quotes and commas intact; StringSlice would CSV-parse them.
+	cmd.Flags().StringArrayVarP(&command, "cmd", "c", nil, "Command to run inside the workload (overrides entrypoint; repeat per argument)")
 	cmd.Flags().StringSliceVarP(&envVars, "env", "e", nil, "Environment variables (KEY=VALUE)")
 	cmd.Flags().StringVar(&workingDir, "workdir", "/", "Working directory inside the workload")
 	cmd.Flags().StringVar(&backend, "backend", "", "Backend hint (defaults to workload's runtime backend)")
