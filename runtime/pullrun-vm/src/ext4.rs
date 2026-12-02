@@ -254,14 +254,33 @@ fn create_sparse_file(path: &Path, size_mb: u64) -> Result<(), Ext4Error> {
     Ok(())
 }
 
+/// Whether the reported `mkfs.ext4` version understands `-d <dir>`.
+///
+/// e2fsprogs prints e.g. `mke2fs 1.46.5 (30-Dec-2021)`; `-d` landed in 1.43.
+fn mkfs_supports_dir_population(version_output: &str) -> bool {
+    let Some(token) = version_output
+        .split_whitespace()
+        .find(|t| t.chars().next().is_some_and(|c| c.is_ascii_digit()) && t.contains('.'))
+    else {
+        return false;
+    };
+    let mut parts = token.split('.');
+    let major: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let minor: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    major > 1 || (major == 1 && minor >= 43)
+}
+
 fn format_ext4_from_dir(
     image: &Path,
     source_dir: &Path,
     label: Option<&str>,
 ) -> Result<(), Ext4Error> {
-    // Check mkfs.ext4 supports -d (e2fsprogs >= 1.47.0).
+    // `-d` (populate from a directory) needs e2fsprogs >= 1.43. Probe with
+    // `-V`: e2fsprogs has no `--version` long option, so probing with it made
+    // every host log a spurious "may not support -d" warning even when `-d`
+    // was perfectly usable.
     let version_output = Command::new("mkfs.ext4")
-        .arg("--version")
+        .arg("-V")
         .output()
         .map_err(|e| Ext4Error::MkfsNotFound(format!("mkfs.ext4 not found: {e}")))?;
     let version_str = String::from_utf8_lossy(if version_output.stdout.is_empty() {
@@ -269,12 +288,9 @@ fn format_ext4_from_dir(
     } else {
         &version_output.stdout
     });
-    if !version_str.contains("1.47")
-        && !version_str.contains("1.48")
-        && !version_str.contains("1.49")
-    {
+    if !mkfs_supports_dir_population(&version_str) {
         warn!(
-            "mkfs.ext4 version may not support -d flag (requires e2fsprogs >= 1.47.0, got: {})",
+            "mkfs.ext4 may be too old for -d (needs e2fsprogs >= 1.43, got: {})",
             version_str.lines().next().unwrap_or("unknown")
         );
     }
@@ -370,6 +386,18 @@ mod tests {
     use super::*;
     use crate::network::{VmNetwork, BRIDGE_NAME, GATEWAY_IP, NETMASK};
     use std::net::Ipv4Addr;
+
+    #[test]
+    fn mkfs_dir_support_is_parsed_from_the_version_banner() {
+        // e2fsprogs reports via `-V`; -d appeared in 1.43.
+        assert!(mkfs_supports_dir_population("mke2fs 1.46.5 (30-Dec-2021)"));
+        assert!(mkfs_supports_dir_population("mke2fs 1.47.0 (5-Feb-2023)"));
+        assert!(mkfs_supports_dir_population("mke2fs 2.0"));
+        assert!(!mkfs_supports_dir_population(
+            "mke2fs 1.42.13 (17-May-2015)"
+        ));
+        assert!(!mkfs_supports_dir_population(""));
+    }
 
     #[test]
     fn config_without_network_has_no_nic_or_ip_arg() {

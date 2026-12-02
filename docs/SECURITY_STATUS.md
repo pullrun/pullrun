@@ -74,6 +74,36 @@ Current measured targets:
 - "Network-isolated by default": the default remains allow-all unless
   `--egress-deny` is set.
 
+## Guest HTTPS: what is proven (2026-12-02)
+
+Verified on the Linux KVM host with the fixes below applied:
+
+- guest boots, runs commands, advances its clock, writes files
+- guest reaches the proxy at `10.42.0.1:3128` over TCP
+- guest plain-HTTP through the proxy returns 405 (correct: CONNECT only)
+- a raw `CONNECT httpbin.org:443` issued from the guest returns
+  `HTTP/1.1 200 Connection Established`
+- host-side, the same proxy completes a full TLS request through a real
+  upstream and injects `Authorization: testsecret`
+- guest `/dev/urandom` and `getrandom` do not block
+
+**Not resolved:** a guest `curl https://…` receives the 200 and then
+never sends a TLS ClientHello, and `--max-time` does not fire, so the
+process hangs until the VM is reaped. `-k` behaves identically, so it is
+not certificate validation. `nc` over the same path works. This is the
+one remaining unknown before guest credential injection can be called
+working.
+
+## Guest HTTPS: fixed defects (2026-12-02)
+
+- CONNECT reader over-read and swallowed the client's ClientHello
+- `--egress-credential` value was resolved as a secret *name*, so inline
+  values never worked
+- the peer guard rejected the host's own bridge/public address
+- `mkfs.ext4 --version` probe (no such long option in e2fsprogs; `-d`
+  needs only >= 1.43, not 1.47) produced a false warning on every host
+- the peer guard hit `/proc` on every accept; now cached
+
 ## Guest HTTPS: open findings (2026-12-02)
 
 Four defects were found and fixed while wiring credential injection into

@@ -203,6 +203,7 @@ impl CredentialProxy {
     }
 
     async fn handle(&self, mut stream: TcpStream) -> Result<(), String> {
+        tracing::debug!("egress proxy: connection accepted, reading CONNECT head");
         // Read the CONNECT request one byte at a time, up to the blank line.
         //
         // This must not read ahead: the very next bytes on the wire are the
@@ -389,7 +390,16 @@ impl CredentialProxy {
 /// connections used to be rejected before a byte was read, so the guest saw
 /// only a TCP connect timeout.
 fn is_allowed_peer(ip: std::net::IpAddr) -> bool {
-    ip.is_loopback() || is_private_ip(ip) || local_addresses().contains(&ip)
+    // Order matters: the common cases must not touch the filesystem. The
+    // local-address lookup reads /proc, which must never happen on the hot
+    // path for every accepted connection.
+    ip.is_loopback() || is_private_ip(ip) || local_addresses_cached().contains(&ip)
+}
+
+/// Local interface addresses, computed once.
+fn local_addresses_cached() -> &'static [std::net::IpAddr] {
+    static CACHE: std::sync::OnceLock<Vec<std::net::IpAddr>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(local_addresses)
 }
 
 /// Addresses assigned to this host's interfaces.
