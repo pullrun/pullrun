@@ -126,6 +126,91 @@ duplicates. The same reconciliation holds for `urand`.
 Note the earlier claim in this file that forks "share a writable filesystem" was
 fixed (see below); what remains shared is *identity and PRNG state*, not storage.
 
+## The fix arm: agent verified, automatic triggering still missing (2026-12-03)
+
+Paper A's before-picture is fully measured. The agent that would be the fix is
+built and verified, but it is not yet *triggered* automatically in a resumed
+fork, and that gap is the honest state of the work.
+
+### What the agent does, and that it works
+
+`guest-randcheck reseed <entropy-file>` performs three steps, each chosen from
+kernel source rather than guessed:
+
+| Step | Mechanism | v4.14 basis |
+|---|---|---|
+| Credit per-fork entropy | `RNDADDENTROPY` `0x40085203` | `credit_entropy_bits` reseeds at `crng_init < 2 && entropy_bits >= 128` (line 707) |
+| Rotate `boot_id` | bind-mount over the procfs entry | `boot_id` is `mode = 0444` with a read-only `proc_do_uuid` handler, so it cannot be written |
+| Rotate `/etc/machine-id` | plain file write | only when the image ships one |
+
+Verified in a live guest:
+
+```
+BEFORE boot_id=9f21ef76-1476-43a8-9819-3dc1fab3cd15
+reseed_crng=ok bits=256 entropy_count_after=192
+reseed_boot_id=ok value=5e15fe35-6147-4d66-9e2d-1e3e4c836987
+reseed_machine_id=absent
+AFTER  boot_id=5e15fe35-6147-4d66-9e2d-1e3e4c836987
+crng=seeded
+```
+
+The value the guest reads back really is the new one, so the bind mount works.
+
+### The control arm, measured
+
+Two forks from one snapshot of a `python:3.12-slim` guest that seeded a Python
+PRNG before capture:
+
+```
+[control1] GEN 1 boot_id=46d2996b-... prng=0.6177528569514706
+[control1] GEN 2 boot_id=46d2996b-... prng=0.5332655736050008
+[control1] GEN 3 boot_id=46d2996b-... prng=0.36584835924937553
+[control2] GEN 1 boot_id=46d2996b-... prng=0.6177528569514706
+[control2] GEN 2 boot_id=46d2996b-... prng=0.5332655736050008
+[control2] GEN 3 boot_id=46d2996b-... prng=0.36584835924937553
+```
+
+Identical `boot_id` and identical PRNG value at every generation — the
+inherited-state signature, reproduced against the fix arm's own baseline.
+
+### Why the treated arm is not yet measured
+
+Nothing in the guest runs automatically when a snapshot resumes. `resume_vm`
+only resumes the vCPUs; `/init` ran once at boot and does not re-run, and the
+4.14 kernel has no VMGenID driver to notify a resumed guest. So the agent has to
+be *asked* to run, and there is no exec into a VM workload to ask it with.
+
+Triggering it needs one of:
+
+1. **A guest daemon started by `/init`** that polls for a host-provided signal
+   and reseeds on resume. The signal can live in the fork's own rootfs copy
+   (each fork already gets a separate image) or arrive over vsock. This is the
+   natural next piece and the one a deployment would use.
+2. **Clock-jump detection** inside that daemon: a resumed guest sees wall time
+   advance by far more than `CLOCK_MONOTONIC`, which identifies a resume without
+   any host cooperation. Cheap and self-contained, but needs an agent anyway.
+
+Either way the missing component is the daemon, not the mechanism. Do not claim
+a fix-arm result until it exists and the treated forks are measured against the
+control above.
+
+### One thing the agent cannot fix, by construction
+
+Userspace stream position. Reseeding the kernel CRNG and rotating `boot_id`
+does not rewind a Python PRNG that was seeded before the snapshot — the state
+lives in the resumed process's memory. Firecracker's own documentation says
+there is "no generic solution under the current programming model". So the
+treated arm should be expected to show:
+
+- `boot_id` diverging per fork (fixed),
+- kernel `getrandom`/`uuid` diverging (fixed),
+- **PRNG value still identical at the same generation** (not fixable from
+  outside the workload).
+
+Reporting that third line honestly is the point: the fix arm is a *kernel- and
+identity-level* repair, and workloads that keep their own PRNG state must
+reseed it themselves against the barrier the agent provides.
+
 ## Probes that do not work yet (do not cite)
 
 Two samplers are wired but not producing data, and they must not be reported as
