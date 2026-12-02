@@ -170,12 +170,26 @@ are now bounded by the identified version, so nothing here is speculation:
 
 | Capability | Status on the 4.14.174 guest | Basis |
 |---|---|---|
-| `random.trust_cpu` | absent | introduced in 4.19; `drivers/char/random.c` has zero `trust_cpu` matches at v4.14 and v4.18 |
-| CRNG fast-init crediting | absent | 5.4-era; `crng_init_try_arch_early` has zero matches in v4.14 |
-| virtio-rng driver | absent | empirically confirmed: `hwrng=absent` in the guest even with the `entropy` device configured on the Firecracker side |
-| VMGenID driver | absent | added in 5.18 (ACPI) / 6.10 (DeviceTree), so structurally impossible on 4.14 |
+| `random.trust_cpu` | absent | introduced in 4.19; zero `trust_cpu` matches in v4.14 `drivers/char/random.c` |
+| CRNG fast-init crediting | absent | 5.4-era; `crng_init_try_arch` has zero matches in v4.14 |
+| virtio-rng driver | absent | empirical: `hwrng=absent` in the guest even with the `entropy` device configured on the Firecracker side |
+| VMGenID driver | absent | added in 5.18; zero `vmgenid` refs in `drivers/virt/Makefile` at v5.17, one at v5.18 |
 
 The kernel has no `IKCONFIG` (`IKCFG_ST` count 0), so `.config` cannot be read
 out of the image; the version plus the two empirical checks above are the
 evidence. This is why a per-fork reseed needs a guest agent rather than a
 kernel mechanism: on this kernel nothing signals a resumed guest.
+
+### Re-verifying these claims
+
+`hack/research/verify_kernel_claims.sh` re-runs every source check above. Run it
+before quoting the table in a submission; it exits non-zero if any claim drifts.
+
+It prints the HTTP status and body size for each fetch, and refuses to grep a
+response that is not `http=200` with a plausible body size. That guard is not
+ceremony: `raw.githubusercontent.com` rate-limits, a 429 body is 313 bytes, and
+`grep -c` on it prints `0` — which looks exactly like "the symbol is absent".
+An infrastructure failure then impersonates a source check. The script falls
+back to `git.kernel.org`, which served the same v4.14 file while GitHub returned
+429, and every line reference in `SECURITY_STATUS.md` (threshold at line 707,
+`getrandom` at 1908) was confirmed against a 65,398-byte body.
