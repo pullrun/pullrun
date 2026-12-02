@@ -512,29 +512,74 @@ async fn restore_snapshot_inner(
         std::fs::remove_file(&api_socket).ok();
     }
     let console_path = vm_dir.join("console.log");
-    let console_file = std::fs::File::create(&console_path)?;
-    let child = Command::new(&exec.config.firecracker_path)
-        .arg("--api-sock")
-        .arg(&api_socket)
-        .stdout(console_file.try_clone()?)
-        .stderr(console_file)
-        .spawn()?;
-    let pid = child.id().unwrap_or(0);
-    std::fs::write(vm_dir.join("firecracker.pid"), pid.to_string())?;
 
-    crate::snapshot::wait_for_api(&api_socket, std::time::Duration::from_secs(10))
-        .await
-        .map_err(|e| ExecError::ExecutionFailed(format!("restore API: {e}")))?;
-    let api = FirecrackerApi::new(&api_socket);
-    if let Err(e) = api
-        .load_snapshot_with_tap(state_path, mem_path, true, tap_override.as_deref())
-        .await
-    {
-        unsafe {
-            libc::kill(pid as i32, libc::SIGKILL);
+    // A rejected `/snapshot/load` kills the Firecracker process, so a retry
+    // cannot reuse it: spawn a fresh process per attempt. `clock_realtime` is
+    // the one option known to be rejected by valid snapshots (those without a
+    // kvm-clock realtime clock), hence the single documented fallback.
+    let mut loaded: Option<(tokio::process::Child, u32)> = None;
+    let mut load_error: Option<String> = None;
+    for attempt_clock_realtime in [true, false] {
+        if api_socket.exists() {
+            std::fs::remove_file(&api_socket).ok();
         }
-        return Err(ExecError::ExecutionFailed(format!("load snapshot: {e}")));
+        let console_file = std::fs::File::create(&console_path)?;
+        let spawned = Command::new(&exec.config.firecracker_path)
+            .arg("--api-sock")
+            .arg(&api_socket)
+            .stdout(console_file.try_clone()?)
+            .stderr(console_file)
+            .spawn()?;
+        let pid = spawned.id().unwrap_or(0);
+        std::fs::write(vm_dir.join("firecracker.pid"), pid.to_string())?;
+
+        if let Err(e) =
+            crate::snapshot::wait_for_api(&api_socket, std::time::Duration::from_secs(10)).await
+        {
+            unsafe {
+                libc::kill(pid as i32, libc::SIGKILL);
+            }
+            return Err(ExecError::ExecutionFailed(format!("restore API: {e}")));
+        }
+
+        let api = FirecrackerApi::new(&api_socket);
+        match api
+            .load_snapshot_with_options(
+                state_path,
+                mem_path,
+                crate::snapshot::LoadOptions {
+                    resume: true,
+                    clock_realtime: attempt_clock_realtime,
+                    tap_override: tap_override.as_deref(),
+                },
+            )
+            .await
+        {
+            Ok(()) => {
+                loaded = Some((spawned, pid));
+                break;
+            }
+            Err(e) => {
+                unsafe {
+                    libc::kill(pid as i32, libc::SIGKILL);
+                }
+                let retryable = attempt_clock_realtime && e.contains("clock_realtime");
+                if retryable {
+                    info!(error = %e, "snapshot has no kvm-clock realtime state; reloading with the snapshot clock");
+                }
+                load_error = Some(e);
+                if !retryable {
+                    break;
+                }
+            }
+        }
     }
+    let Some((child, pid)) = loaded else {
+        let detail = load_error.unwrap_or_else(|| "unknown failure".to_string());
+        return Err(ExecError::ExecutionFailed(format!(
+            "load snapshot: {detail}"
+        )));
+    };
     std::mem::forget(child);
 
     let (sidecar, internal_ip) = match &network {

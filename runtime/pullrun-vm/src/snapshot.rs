@@ -232,12 +232,38 @@ impl FirecrackerApi {
     }
 
     /// Load a snapshot, optionally overriding the host TAP name.
+    ///
+    /// `clock_realtime` is opt-in via [`LoadOptions`] rather than defaulted
+    /// here, because Firecracker rejects it outright when the snapshot carries
+    /// no kvm-clock realtime clock (host Linux < 5.16, or a guest that did not
+    /// use kvm-clock). Retrying is the *caller's* job: a rejected load kills the
+    /// Firecracker process, so a second `PUT` on the same process can only fail
+    /// with a connection error that would mask the real reason.
     pub async fn load_snapshot_with_tap(
         &self,
         state_path: &Path,
         mem_path: &Path,
         resume: bool,
         tap_override: Option<&str>,
+    ) -> Result<(), String> {
+        self.load_snapshot_with_options(
+            state_path,
+            mem_path,
+            LoadOptions {
+                resume,
+                clock_realtime: resume,
+                tap_override,
+            },
+        )
+        .await
+    }
+
+    /// Load a snapshot with explicit options.
+    pub async fn load_snapshot_with_options(
+        &self,
+        state_path: &Path,
+        mem_path: &Path,
+        opts: LoadOptions<'_>,
     ) -> Result<(), String> {
         let mut body = json!({
             "snapshot_path": state_path.to_string_lossy(),
@@ -246,45 +272,39 @@ impl FirecrackerApi {
                 "backend_type": "File",
             },
             "enable_diff_snapshots": false,
-            // Advance the guest wall clock to the host clock on resume.
-            // Without this a fork keeps the snapshot's clock, so guests
-            // can disagree about the current time by hours. Requires a
-            // kvm-clock guest on host Linux >= 5.16; we retry without it
-            // if the host rejects the request.
-            "clock_realtime": resume,
             // Keep KVM dirty-page logging on across the restore so a
             // subsequent diff snapshot is exact rather than mincore-based.
             "track_dirty_pages": true,
-            "resume_vm": resume,
+            "resume_vm": opts.resume,
         });
-        if let Some(tap) = tap_override {
+        if opts.clock_realtime {
+            // Advance the guest wall clock to the host clock on resume, so a
+            // fork does not keep the snapshot's clock. Only valid when the
+            // snapshot carries a kvm-clock realtime clock.
+            body["clock_realtime"] = json!(true);
+        }
+        if let Some(tap) = opts.tap_override {
             body["network_overrides"] = json!([{
                 "iface_id": "eth0",
                 "host_dev_name": tap,
             }]);
         }
-        let result = self
-            .request("PUT", "/snapshot/load", Some(body.clone()))
-            .await;
-        // `clock_realtime` only works when the snapshot carries a kvm-clock
-        // realtime clock (host Linux >= 5.16 and a kvm-clock guest). Older
-        // snapshots reject it, so fall back to the snapshot's own clock
-        // rather than failing the restore outright.
-        if let Err(e) = &result {
-            if e.contains("clock_realtime") {
-                tracing::warn!(
-                    error = %e,
-                    "snapshot clock_realtime unsupported; retrying without it"
-                );
-                body.as_object_mut().map(|m| m.remove("clock_realtime"));
-                return self
-                    .request("PUT", "/snapshot/load", Some(body))
-                    .await
-                    .map(|_| ());
-            }
-        }
-        result.map(|_| ())
+        self.request("PUT", "/snapshot/load", Some(body))
+            .await
+            .map(|_| ())
     }
+}
+
+/// How to load a snapshot.
+#[derive(Debug, Clone, Copy)]
+pub struct LoadOptions<'a> {
+    /// Resume the vCPUs immediately.
+    pub resume: bool,
+    /// Ask Firecracker to advance the guest wall clock. Rejected by
+    /// Firecracker when the snapshot has no kvm-clock realtime state.
+    pub clock_realtime: bool,
+    /// Override the host TAP name (forks get a unique one).
+    pub tap_override: Option<&'a str>,
 }
 
 /// Wait for a Firecracker API socket to accept connections.
