@@ -211,6 +211,47 @@ Reporting that third line honestly is the point: the fix arm is a *kernel- and
 identity-level* repair, and workloads that keep their own PRNG state must
 reseed it themselves against the barrier the agent provides.
 
+## Userspace stream position: not "impossible", a measurable boundary (2026-12-03)
+
+Earlier revisions stated flatly that userspace PRNG state is unfixable from
+outside the workload. That was too strong. It is **layout-dependent**, and the
+boundary is measurable.
+
+Root in the guest can read and write another process's memory through
+`process_vm_readv`/`process_vm_writev` (both present in this 4.14 kernel; no
+ptrace cooperation needed). Demonstrated against a live child process:
+
+```
+child state read   = efbeadde41414141
+wrote_bytes        = 8
+child state after  = 0000000000000000
+MUTATED_OUTSIDE_IN = yes
+```
+
+So for a workload whose PRNG keeps its state in a **contiguous buffer** — glibc
+`random()`'s `struct rand_data`, an OpenSSL `DRBG_CTX`, most C libraries — an
+agent could locate and rewind it with no cooperation at all.
+
+It does **not** generalise, and the reason is concrete rather than hand-wavy:
+CPython's `random.Random` keeps its Mersenne Twister state as a tuple of **625
+separate `PyLong` objects**, not an array (`type(state[1]) == tuple`,
+`type(state[1][0]) == int`). There is no contiguous run to find; the same scan
+that fails on Python succeeds on a C buffer. Every managed runtime has its own
+object layout, and the layout moves between versions.
+
+The honest statement for the paper is therefore three-tiered:
+
+| Workload PRNG | Non-cooperative rewrite |
+|---|---|
+| contiguous C state (glibc, OpenSSL) | **possible** — locate and patch |
+| managed runtime (CPython and similar) | not generically possible — no array exists |
+| anything | always possible *cooperatively*, at the barrier |
+
+The barrier remains the right product answer — one line for the workload, no
+memory archaeology, no per-version layouts — but claiming it is the *only* route
+would be false, and `hack/research/attack/` now carries both scripts so the claim
+can be checked rather than believed.
+
 ## The attack, demonstrated in a live guest (2026-12-03)
 
 Paper A's headline: the duplicated state is exploitable, not merely detectable.
