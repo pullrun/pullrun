@@ -155,6 +155,29 @@ credential-injecting proxy works: a guest `curl` to a proxied host returns
 entered the guest. Guest credential injection is therefore working end to end
 on this path.
 
+**Kernel prerequisite (measured 2026-12-03).** This result does not reproduce on
+the current test host, and the reason is upstream of the proxy: the guest kernel
+cannot enable virtio DMA, so the guest's network device transmits nothing. The
+guest boot log says it directly —
+
+```
+virtio-mmio virtio-mmio.0: Failed to enable 64-bit or 32-bit DMA.
+Trying to continue, but this might not work.
+```
+
+— and Firecracker 1.18.0's own `docs/kernel-policy.md` lists **v5.10** as the
+supported guest kernel, while this guest is 4.14.174. Measured consequences on
+this host: the egress proxy is listening on `0.0.0.0:3128`, the guest receives the
+correct `HTTPS_PROXY=http://10.42.0.1:3128`, and a guest TCP connect to that proxy
+still fails; `tcpdump -i pullrun-br0` during the attempt captures **0 packets**.
+The block device is unaffected (`EXT4-fs (vda): mounted`), so only the net path is
+dead.
+
+Therefore the end-to-end credential-injection result above must be treated as
+**measured under conditions that no longer hold**, not as reproducible today. It
+needs re-measurement on a 5.10+ guest kernel before it is cited, and Paper C's
+gate should not be considered closed on the strength of it.
+
 **Remaining gap: forks.** The seed is credited at boot by `init`, so a restored
 snapshot resumes *after* that point and gets no fresh entropy — every fork keeps
 the parent's CRNG state. Re-seeding per fork needs a guest agent that listens
