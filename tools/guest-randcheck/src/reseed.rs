@@ -274,6 +274,7 @@ static NET_SPEC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 const SIOCSIFHWADDR: u64 = 0x8924;
 const SIOCSIFADDR: u64 = 0x8916;
+const SIOCDIFADDR: u64 = 0x8919;
 const SIOCSIFNETMASK: u64 = 0x891c;
 const SIOCGIFFLAGS: u64 = 0x8913;
 const SIOCSIFFLAGS: u64 = 0x8914;
@@ -354,17 +355,36 @@ fn set_ipv4(ifname: &str, addr: &str, prefix: u8) -> Result<(), String> {
         .unwrap_or(0)
         .to_be_bytes();
 
+    // Clear any existing address first. SIOCSIFADDR on an interface that is
+    // already configured does not fail here - it blocks, which froze the daemon
+    // mid-run before this ordering was understood.
+    {
+        let mut r = ifreq(ifname);
+        let sa = SockAddr {
+            sa_family: 2,
+            sa_data: [0u8; 14],
+        };
+        let raw = unsafe { std::slice::from_raw_parts(&sa as *const SockAddr as *const u8, 16) };
+        r.ifr_data[..16].copy_from_slice(raw);
+        let fd = ctl_socket()?;
+        // Best effort: EADDRNOTAVAIL just means nothing was configured.
+        unsafe { ioctl(fd as i32, SIOCDIFADDR, &r as *const IfReq) };
+        unsafe { close(fd) };
+    }
+
     for (cmd, octets, what) in [
         (SIOCSIFADDR, ip.octets(), "SIOCSIFADDR"),
         (SIOCSIFNETMASK, netmask, "SIOCSIFNETMASK"),
     ] {
         let mut r = ifreq(ifname);
+        // sockaddr_in is {u16 family, u16 port, u32 addr, pad}: the address
+        // starts at offset 4, not 2. Getting this wrong makes SIOCSIFNETMASK
+        // return EINVAL and the address silently never applies.
         let sa = SockAddr {
             sa_family: 2, // AF_INET
             sa_data: {
                 let mut d = [0u8; 14];
-                d[..2].copy_from_slice(&octets[..2]);
-                d[2..6].copy_from_slice(&octets[2..]);
+                d[2..6].copy_from_slice(&octets);
                 d
             },
         };

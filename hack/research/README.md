@@ -289,6 +289,86 @@ the kernel and the agent can re-identify the *guest*, but userspace stream
 position is only reachable from inside the workload — so the barrier exists to
 tell it when.
 
+## Per-fork MAC and IP re-identification: both work (2026-12-03)
+
+Firecracker's `network_overrides` only changes the *host* side of a restored
+snapshot (the tap name); the guest's MAC and IP live in guest kernel state and
+come back. Under the current per-fork bridge that is harmless, but a shared-bridge
+topology collides immediately, so a fork adopts the identity the host assigns.
+
+The signal payload carries it (`reseed mac=02:..,ip=10.42.x.y,prefix=16`),
+derived from the workload id so it is stable per fork and cannot collide. The
+daemon applies both with ioctls — deliberately, because `ip` is absent from
+images like `python:3.12-slim`.
+
+Measured across three forks from one snapshot:
+
+| | MAC | IP | `boot_id` |
+|---|---|---|---|
+| parent | `aa:fc:0a:2a:00:02` | inherited | `84cb7ad5-…` |
+| fork 1 | `02:62:b9:15:91:22` | `10.42.27.92/16` | `6a7f28c5-…` |
+| fork 2 | `02:db:0a:a8:d9:22` | `10.42.15.88/16` | `3d18168c-…` |
+| fork 3 | `02:7a:8f:f4:0a:af` | `10.42.42.164/16` | `f831e627-…` |
+
+`/pullrun-net-identity` records `net_mac=ok` and `net_ip=ok` per fork, and the
+guest reads back exactly those values — the identity is adopted, not merely
+attempted.
+
+### Three bugs this took, each worth knowing about
+
+1. **`sockaddr_in` is not `family` + address.** It is `{u16 family, u16 port,
+   u32 addr}`, so the address begins at **offset 4**, not 2. With the wrong
+   offset `SIOCSIFNETMASK` returns `EINVAL` and the address silently never
+   applies — no error surfaces at the caller that matters. An isolation probe
+   (each ioctl in a child process with a timeout) is what localised it; every
+   call returned in microseconds, so the problem was layout, not blocking.
+2. **The barrier must open before network reconfiguration.** Applying the
+   identity first left the daemon stuck inside the ioctl path, freezing the state
+   file mid-run while the MAC had already changed. Network work now runs on a
+   detached thread after `/run/pullrun-identified` is written: a best-effort
+   nicety must never hold the barrier hostage.
+3. **`publish()` must `fsync`.** The harness reads these files out of the guest's
+   disk image on the host, and an unsynced write is invisible there — a state
+   file frozen at the last synced tick reads exactly like "the daemon never
+   fired", which sent two debugging rounds down the wrong path.
+
+## The attack, demonstrated in a live guest (2026-12-03)
+
+Paper A's headline: the duplicated state is exploitable, not merely detectable.
+
+`hack/research/attack/demo.py` runs both sides in one guest. A warm workload
+seeds a PRNG once and mints a 16-byte session secret per account
+(`alice`, `bob`, `carol`, `dave`); a verifier records secret -> account. The
+snapshot's stream position is then handed to an attacker fork, which mints its
+own secrets and presents them.
+
+Measured in a real Firecracker guest, both arms:
+
+```
+=== control:  forged=4  verdict=VULNERABLE
+=== fixed:    forged=0  verdict=safe
+```
+
+In the control arm the attacker fork reproduces **every one** of the four
+accounts' secrets and is authenticated as each of them — a complete
+authentication bypass across forks, from nothing but the snapshot. With the
+workload reseeding at the re-identification barrier, the same attack yields zero
+forgeries.
+
+Two properties make this the right demo for the paper:
+
+* **Nothing cryptographic is broken.** The secrets are HMAC/SHA-256 derived; the
+  entropy is simply duplicated. That is exactly the claim: snapshot fan-out
+  duplicates entropy, and no amount of crypto hygiene in the workload fixes it.
+* **It has a before and an after.** The same script, one environment variable
+  apart, is the vulnerability and the fix. A reviewer can rerun both.
+
+The fix is deliberately one line in the workload (`rng.seed(os.urandom(32))`
+once `/run/pullrun-identified` appears). That is the honest shape of the result:
+the kernel and the agent can re-identify the *guest*, but userspace stream
+position is only reachable from inside the workload — so the barrier exists to
+tell it when.
+
 ## Per-fork MAC re-identification, and why IP is still inherited (2026-12-03)
 
 Firecracker's `network_overrides` can only change the *host* side of a restored
