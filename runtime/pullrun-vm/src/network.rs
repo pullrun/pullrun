@@ -375,6 +375,43 @@ pub fn create_fork_tap(_tap_name: &str, _bridge_name: &str) -> Result<File, VmNe
     Err(VmNetError::NotLinux)
 }
 
+/// Give a shared fork bridge a gateway address and outbound NAT.
+///
+/// A per-fork bridge needs neither: nothing outside the fork talks to it. A
+/// shared bridge does, because the address the agent assigns a fork has to be
+/// routable for the fork to reach anything. Idempotent, so it can be called on
+/// every fork restore.
+pub fn enable_fork_routing(bridge_name: &str) -> Result<(), VmNetError> {
+    const FORK_CIDR: &str = "10.42.0.1/16";
+
+    // Gateway address on the bridge. "File exists" means a previous fork
+    // already installed it.
+    let out = Command::new("ip")
+        .args(["addr", "add", FORK_CIDR, "dev", bridge_name])
+        .output()
+        .map_err(|e| VmNetError::IpCommand(format!("ip addr add: {e}")))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        if !err.contains("File exists") {
+            return Err(VmNetError::IpCommand(format!(
+                "ip addr add {FORK_CIDR} dev {bridge_name}: {err}"
+            )));
+        }
+    }
+    run_ip(&["link", "set", bridge_name, "up"])?;
+
+    // Forwarding and NAT, so a fork's assigned address reaches the network.
+    let outbound = Command::new("ip")
+        .args(["route", "show", "default"])
+        .output()
+        .map_err(|e| VmNetError::IpCommand(format!("ip route: {e}")))?;
+    let iface = parse_default_route_iface(&String::from_utf8_lossy(&outbound.stdout))
+        .ok_or_else(|| VmNetError::IpCommand("no default route for fork NAT".into()))?;
+    let _ = std::fs::write("/proc/sys/net/ipv4/ip_forward", b"1");
+    enable_nat(bridge_name, &iface)?;
+    Ok(())
+}
+
 /// Create a persistent TAP with no bridge or host IP (fork isolation).
 #[cfg(target_os = "linux")]
 pub fn create_tap_isolated(tap_name: &str) -> Result<File, VmNetError> {

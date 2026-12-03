@@ -393,6 +393,14 @@ pub struct SnapshotNetwork {
     pub slirp: bool,
     /// Fork restores isolate the guest on its own slirp netns.
     pub fork: bool,
+    /// Put forks on one shared bridge instead of a per-fork bridge.
+    ///
+    /// Per-fork bridges are the default because they make duplicate guest
+    /// addresses harmless. A shared bridge is the topology a fleet actually
+    /// wants (one bridge, one NAT rule, no per-fork device churn), and it only
+    /// works when every fork adopts a distinct address — which is what the
+    /// runtime's re-identification signal assigns.
+    pub shared_bridge: bool,
 }
 
 /// How much state a snapshot captures.

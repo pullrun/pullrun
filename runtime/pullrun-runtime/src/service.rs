@@ -5852,6 +5852,13 @@ impl Runtime for RuntimeService {
                     .unwrap_or(std::net::Ipv4Addr::UNSPECIFIED),
                 slirp: meta.network_mode == "slirp" && !fork,
                 fork,
+                // Opt-in: put this fork on the shared bridge rather than its
+                // own. Only safe because the agent assigns each fork a distinct
+                // address; the default stays per-fork so a fork that fails to
+                // re-identify cannot collide with its siblings.
+                shared_bridge: std::env::var("PULLRUN_FORK_SHARED_BRIDGE")
+                    .map(|v| v == "1" || v == "on" || v == "true")
+                    .unwrap_or(false),
             })
         } else {
             None

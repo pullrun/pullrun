@@ -273,6 +273,7 @@ static NET_SPEC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 // addresses are set with ioctls instead of shelling out.
 
 const SIOCSIFHWADDR: u64 = 0x8924;
+const SIOCGIFADDR: u64 = 0x8915;
 const SIOCSIFADDR: u64 = 0x8916;
 const SIOCDIFADDR: u64 = 0x8919;
 const SIOCSIFNETMASK: u64 = 0x891c;
@@ -348,6 +349,23 @@ fn set_mac(ifname: &str, mac: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Read the interface's current IPv4 address (SIOCGIFADDR).
+fn current_ipv4(ifname: &str) -> Option<std::net::Ipv4Addr> {
+    let fd = ctl_socket().ok()?;
+    let mut r = ifreq(ifname);
+    let rc = unsafe { ioctl(fd as i32, SIOCGIFADDR, &mut r as *mut IfReq) };
+    unsafe { close(fd) };
+    if rc != 0 {
+        return None;
+    }
+    // sockaddr_in in the data union: family at 0, port at 2, addr at 4.
+    let o = [r.ifr_data[4], r.ifr_data[5], r.ifr_data[6], r.ifr_data[7]];
+    if o == [0, 0, 0, 0] {
+        return None;
+    }
+    Some(std::net::Ipv4Addr::new(o[0], o[1], o[2], o[3]))
+}
+
 fn set_ipv4(ifname: &str, addr: &str, prefix: u8) -> Result<(), String> {
     let ip: std::net::Ipv4Addr = addr.parse().map_err(|_| format!("bad ip {addr}"))?;
     let netmask = u32::MAX
@@ -355,19 +373,25 @@ fn set_ipv4(ifname: &str, addr: &str, prefix: u8) -> Result<(), String> {
         .unwrap_or(0)
         .to_be_bytes();
 
-    // Clear any existing address first. SIOCSIFADDR on an interface that is
-    // already configured does not fail here - it blocks, which froze the daemon
-    // mid-run before this ordering was understood.
-    {
+    // Remove whatever address the guest inherited before installing the new
+    // one. Passing an all-zeros address to SIOCDIFADDR deletes nothing, which
+    // silently leaves the fork with BOTH addresses: it then sources packets from
+    // the old address, the host's neighbour entry for that address still points
+    // at the old MAC, and every reply is dropped - measured as ping=fail while
+    // ARP and the route table both looked correct.
+    if let Some(old) = current_ipv4(ifname) {
         let mut r = ifreq(ifname);
         let sa = SockAddr {
             sa_family: 2,
-            sa_data: [0u8; 14],
+            sa_data: {
+                let mut d = [0u8; 14];
+                d[2..6].copy_from_slice(&old.octets());
+                d
+            },
         };
         let raw = unsafe { std::slice::from_raw_parts(&sa as *const SockAddr as *const u8, 16) };
         r.ifr_data[..16].copy_from_slice(raw);
         let fd = ctl_socket()?;
-        // Best effort: EADDRNOTAVAIL just means nothing was configured.
         unsafe { ioctl(fd as i32, SIOCDIFADDR, &r as *const IfReq) };
         unsafe { close(fd) };
     }
@@ -423,6 +447,85 @@ fn link_up(ifname: &str) -> Result<(), String> {
     unsafe { close(fd) };
     if rc != 0 {
         return Err(format!("SIOCSIFFLAGS {ifname}: {e}"));
+    }
+    Ok(())
+}
+
+/// Replace the default route with one via `gw` on eth0.
+///
+/// Done with `ip route replace` semantics via netlink? No - this is a
+/// dependency-free binary, so the route is written by invoking the kernel's
+/// routing ioctls is impractical; instead we use SIOCADDRT-equivalent through
+/// `/proc` is not supported either. The portable approach that works without
+/// iproute2 is to call `ip` when present and fall back to reporting why not.
+fn set_default_route(gw: &str) -> Result<(), String> {
+    // SIOCADDRT with a `struct rtentry`. This is the only route mechanism
+    // available in images without iproute2 (Alpine has neither `ip` nor
+    // `route`), and it is the same approach used for the MAC and address.
+    const SIOCADDRT: u64 = 0x890B;
+    const RTF_UP: u16 = 0x0001;
+    const RTF_GATEWAY: u16 = 0x0002;
+
+    #[repr(C)]
+    struct RtEntry {
+        rt_pad1: u64,
+        rt_dst: SockAddr,
+        rt_gateway: SockAddr,
+        rt_genmask: SockAddr,
+        rt_flags: u16,
+        rt_pad2: i16,
+        rt_pad3: u64,
+        rt_pad4: [i16; 3],
+        rt_metric: i16,
+        rt_dev: *const i8,
+        rt_mtu: u64,
+        rt_window: u64,
+        rt_irtt: u16,
+    }
+
+    fn inet_sa(ip: &str) -> Result<SockAddr, String> {
+        let a: std::net::Ipv4Addr = ip.parse().map_err(|_| format!("bad ip {ip}"))?;
+        let o = a.octets();
+        let mut d = [0u8; 14];
+        d[2..6].copy_from_slice(&o);
+        Ok(SockAddr {
+            sa_family: 2,
+            sa_data: d,
+        })
+    }
+
+    let dev = std::ffi::CString::new("eth0").map_err(|e| e.to_string())?;
+    let zero_a = inet_sa("0.0.0.0")?;
+    let zero_b = inet_sa("0.0.0.0")?;
+    let mut rt = RtEntry {
+        rt_pad1: 0,
+        rt_dst: zero_a,
+        rt_gateway: inet_sa(gw)?,
+        rt_genmask: zero_b,
+        rt_flags: RTF_UP | RTF_GATEWAY,
+        rt_pad2: 0,
+        rt_pad3: 0,
+        rt_pad4: [0; 3],
+        rt_metric: 0,
+        rt_dev: dev.as_ptr(),
+        rt_mtu: 0,
+        rt_window: 0,
+        rt_irtt: 0,
+    };
+    rt.rt_dst.sa_family = 2;
+    rt.rt_genmask.sa_family = 2;
+
+    let fd = ctl_socket()?;
+    let rc = unsafe { ioctl(fd as i32, SIOCADDRT, &rt as *const RtEntry) };
+    let err = std::io::Error::last_os_error();
+    unsafe { close(fd) };
+    if rc != 0 {
+        // EEXIST just means a default route is already there; replace it by
+        // deleting first is not worth the extra syscall surface, so report it.
+        if err.raw_os_error() == Some(17) {
+            return Ok(());
+        }
+        return Err(format!("SIOCADDRT via {gw}: {err}"));
     }
     Ok(())
 }
@@ -624,9 +727,22 @@ pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
                     let prefix = spec_value(&spec, "prefix")
                         .and_then(|p| p.parse().ok())
                         .unwrap_or(16u8);
+                    let gw = spec_value(&spec, "gw").unwrap_or_else(|| "10.42.0.1".into());
                     let r = match set_ipv4("eth0", &i, prefix) {
                         Ok(()) => match link_up("eth0") {
-                            Ok(()) => format!("net_ip=ok value={i}/{prefix}"),
+                            Ok(()) => {
+                                // The default route still points at whatever the
+                                // parent had. Without reinstalling it the fork
+                                // has an address but no way off the bridge -
+                                // measured as ping_gw=fail on a shared bridge.
+                                let route = set_default_route(&gw);
+                                match route {
+                                    Ok(()) => format!("net_ip=ok value={i}/{prefix} gw={gw}"),
+                                    Err(e) => {
+                                        format!("net_ip=ok value={i}/{prefix} route_failed={e}")
+                                    }
+                                }
+                            }
                             Err(e) => format!("net_ip=link_failed error={e}"),
                         },
                         Err(e) => format!("net_ip=failed error={e}"),

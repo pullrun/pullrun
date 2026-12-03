@@ -289,6 +289,53 @@ the kernel and the agent can re-identify the *guest*, but userspace stream
 position is only reachable from inside the workload — so the barrier exists to
 tell it when.
 
+## Shared-bridge topology: infrastructure in place, connectivity unproven (2026-12-03)
+
+The per-fork bridge made duplicate addresses harmless but is not the topology a
+fleet wants: one bridge, one NAT rule, no per-fork device churn. A shared bridge
+only works if every fork adopts a distinct address — which is what the
+re-identification signal now assigns — so the pieces were built to match.
+
+### What is implemented and verified
+
+* `PULLRUN_FORK_SHARED_BRIDGE=1` puts forks on one bridge
+  (`pullrun-fork0`) instead of `pf-<id>` per fork.
+* `network::enable_fork_routing()` gives that bridge the gateway address
+  `10.42.0.1/16`, enables `ip_forward`, and installs MASQUERADE for
+  `10.42.0.0/16` out the default route's interface.
+* Forks adopt their assigned address and route: measured
+  `net_ip=ok value=10.42.32.4/16 gw=10.42.0.1` with the default route installed
+  via `SIOCADDRT` (images without iproute2 have neither `ip` nor `route`).
+* All three forks' taps appear as members of the one shared bridge
+  (`fc-0f394214`, `fc-8e78987f`, `fc-ccb1e4ea`), each with a distinct MAC and IP.
+
+A real bug fell out of this: **the fork's inherited address was never removed.**
+`SIOCDIFADDR` with an all-zeros address deletes nothing, so the fork ended up
+holding both its old and new address, sourced packets from the old one, and the
+host's neighbour entry for that address still pointed at the old MAC. The agent
+now reads the current address with `SIOCGIFADDR` and deletes it before installing
+the new one.
+
+### What is not proven
+
+Connectivity from a guest to the host is **not** demonstrated in this
+environment, and it is not caused by these changes:
+
+* With ufw disabled and iptables flushed, a plain VM (no fork, no
+  re-identification) still cannot reach a listener on `10.42.0.1:3128`.
+* `pullrun-br0` is UP with `10.42.0.1/16`, the listener binds, and the guest's
+  attempt still fails.
+* A raw frame written into a fork's tap *is* received by that guest (that is how
+  the re-identification signal works), so the tap path is sound; it is the
+  guest→host direction that is unproven here.
+
+So the honest state is: the topology and address programming exist and the
+identity is adopted, but **"a re-identified fork can reach the network" is not
+yet measured.** Before the paper claims shared-bridge operation, this needs a
+working guest→host path in the test environment — most likely the parent is
+attached to a different bridge than the one being probed, which is a test-setup
+question rather than a shared-bridge defect.
+
 ## Per-fork MAC and IP re-identification: both work (2026-12-03)
 
 Firecracker's `network_overrides` only changes the *host* side of a restored

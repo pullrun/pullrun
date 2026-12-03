@@ -724,7 +724,21 @@ async fn restore_snapshot_inner(
     // The snapshot references the host TAP by name, so it must exist
     // before Firecracker loads the state. Fork restores get a unique TAP
     // and a dedicated no-IP bridge; the TAP is overridden at load time.
-    let fork_bridge = format!("pf-{}", &id[id.len().saturating_sub(8)..]);
+    // A fork normally gets its own no-IP bridge, which makes duplicate guest
+    // addresses harmless. With `shared_bridge` the forks share one bridge - the
+    // topology a fleet wants - which is only safe because the agent assigns each
+    // fork a distinct address. The bridge gets a gateway address and NAT so those
+    // assigned addresses are actually routable, rather than merely configured.
+    let shared = network.as_ref().map(|n| n.shared_bridge).unwrap_or(false);
+    let fork_bridge = if shared {
+        network
+            .as_ref()
+            .map(|n| n.bridge_name.clone())
+            .filter(|b| !b.is_empty())
+            .unwrap_or_else(|| "pullrun-fork0".to_string())
+    } else {
+        format!("pf-{}", &id[id.len().saturating_sub(8)..])
+    };
     let actual_tap = network.as_ref().map(|net| {
         if net.fork || net.slirp {
             format!("fc-{}", &id[id.len().saturating_sub(8)..])
@@ -740,6 +754,17 @@ async fn restore_snapshot_inner(
         if net.fork {
             let fd = crate::network::create_fork_tap(tap_name, &fork_bridge)
                 .map_err(|e| ExecError::ExecutionFailed(format!("fork tap: {e}")))?;
+            if shared {
+                // Program the host side once per fork; each call is idempotent
+                // (address already present / NAT rule already installed).
+                if let Err(e) = crate::network::enable_fork_routing(&fork_bridge) {
+                    tracing::warn!(
+                        bridge = %fork_bridge,
+                        error = %e,
+                        "could not program shared-bridge routing"
+                    );
+                }
+            }
             exec.tap_fds
                 .lock()
                 .expect("tap_fds lock poisoned")
