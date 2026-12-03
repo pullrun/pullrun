@@ -211,6 +211,43 @@ Reporting that third line honestly is the point: the fix arm is a *kernel- and
 identity-level* repair, and workloads that keep their own PRNG state must
 reseed it themselves against the barrier the agent provides.
 
+## The attack, demonstrated in a live guest (2026-12-03)
+
+Paper A's headline: the duplicated state is exploitable, not merely detectable.
+
+`hack/research/attack/demo.py` runs both sides in one guest. A warm workload
+seeds a PRNG once and mints a 16-byte session secret per account
+(`alice`, `bob`, `carol`, `dave`); a verifier records secret -> account. The
+snapshot's stream position is then handed to an attacker fork, which mints its
+own secrets and presents them.
+
+Measured in a real Firecracker guest, both arms:
+
+```
+=== control:  forged=4  verdict=VULNERABLE
+=== fixed:    forged=0  verdict=safe
+```
+
+In the control arm the attacker fork reproduces **every one** of the four
+accounts' secrets and is authenticated as each of them — a complete
+authentication bypass across forks, from nothing but the snapshot. With the
+workload reseeding at the re-identification barrier, the same attack yields zero
+forgeries.
+
+Two properties make this the right demo for the paper:
+
+* **Nothing cryptographic is broken.** The secrets are HMAC/SHA-256 derived; the
+  entropy is simply duplicated. That is exactly the claim: snapshot fan-out
+  duplicates entropy, and no amount of crypto hygiene in the workload fixes it.
+* **It has a before and an after.** The same script, one environment variable
+  apart, is the vulnerability and the fix. A reviewer can rerun both.
+
+The fix is deliberately one line in the workload (`rng.seed(os.urandom(32))`
+once `/run/pullrun-identified` appears). That is the honest shape of the result:
+the kernel and the agent can re-identify the *guest*, but userspace stream
+position is only reachable from inside the workload — so the barrier exists to
+tell it when.
+
 ## Per-fork MAC re-identification, and why IP is still inherited (2026-12-03)
 
 Firecracker's `network_overrides` can only change the *host* side of a restored
