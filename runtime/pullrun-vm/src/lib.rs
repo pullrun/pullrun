@@ -882,7 +882,7 @@ async fn restore_snapshot_inner(
                         .as_ref()
                         .map(|n| n.guest_mac.clone())
                         .unwrap_or_default();
-                    match signal_fork_reseed(&tap, &mac, &id) {
+                    match signal_fork_reseed(&tap, &mac, id) {
                         Ok(()) => tracing::info!(
                             tap = %tap,
                             "signalled fork for re-identification"
