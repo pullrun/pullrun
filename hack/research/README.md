@@ -320,8 +320,12 @@ guest precisely because that path bypasses the guest's virtio TX queue.
 
 ### The real fix, and it is the one already on the roadmap
 
-Firecracker 1.18 expects a guest kernel that supports the modern virtio-mmio DMA
-negotiation; the 4.14.174 kernel predates it. Replacing the guest kernel with a
+Firecracker 1.18.0's own `docs/kernel-policy.md` lists **v5.10** as the supported
+guest kernel (first entry: `4K | v5.10 | v1.0.0 | 2024-01-31`). A 4.14.174 guest
+is far outside that window, which is the documented reason the virtio-mmio DMA
+negotiation fails. Note the block device still works — `EXT4-fs (vda): mounted` —
+so the warning alone is not fatal; it is the net queue notification path that
+never reaches the host. Replacing the guest kernel with a
 5.4+ build (the `tools/build-kernel-image/firecracker.config` fragment already in
 the tree) is the fix — and it is now motivated by something stronger than "that
 kernel is old": on this kernel **guest networking cannot work at all**, which
