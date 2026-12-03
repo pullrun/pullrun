@@ -21,6 +21,12 @@ use std::io::Write;
 
 const RNDADDENTROPY: u64 = 0x4008_5203;
 const RNDGETENTCNT: u64 = 0x8004_5200;
+// _IO('R', 0x07). Present in the 4.14.y *stable* branch
+// (include/uapi/linux/random.h:39 at v4.14.174, handler at
+// drivers/char/random.c:1982) even though it is absent from the v4.14 tag -
+// the backport landed in 4.14.y. Checking the tag rather than the version that
+// actually ran is what made an earlier revision credit entropy and hope.
+const RNDRESEEDCRNG: u64 = 0x0000_5207;
 
 extern "C" {
     fn ioctl(fd: i32, request: u64, ...) -> i32;
@@ -98,6 +104,20 @@ fn credit_entropy(path: &str) -> Result<(i32, i32), String> {
             std::io::Error::last_os_error()
         ));
     }
+    // Crediting entropy alone does NOT reseed an already-seeded CRNG:
+    // credit_entropy_bits reseeds only while `crng_init < 2` (v4.14.174 line
+    // 718), and a fork inherits crng_init == 2. RNDRESEEDCRNG forces it, and it
+    // exists in 4.14.y - this is step 3 of Firecracker's random-for-clones
+    // recipe. Without it the fork's kernel stream only diverges incidentally,
+    // via RDRAND mixing per extraction.
+    let rc = unsafe { ioctl(f.as_raw_fd(), RNDRESEEDCRNG, 0u64) };
+    if rc != 0 {
+        return Err(format!(
+            "RNDRESEEDCRNG: {} (needs CAP_SYS_ADMIN and crng_init >= 2)",
+            std::io::Error::last_os_error()
+        ));
+    }
+
     let mut count: i32 = 0;
     unsafe {
         ioctl(f.as_raw_fd(), RNDGETENTCNT, &mut count as *mut i32);

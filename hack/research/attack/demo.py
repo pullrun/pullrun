@@ -51,17 +51,22 @@ def main():
     # ---- the legitimate fork issues a secret per account -------------------
     legit = random.Random()
     legit.setstate(captured)
+    if reseeded:
+        # The fix acts on the VICTIM. Reseeding the attacker is meaningless:
+        # an earlier revision of this file did exactly that, which made the
+        # "fixed" arm report safe for the wrong reason (the attacker simply
+        # chose not to collide). The defender's fork is what must reseed.
+        legit.seed(os.urandom(32))
+        emit("barrier", "victim_reseeded")
     issued = {}
     for account in ACCOUNTS:
         issued[mint(legit)] = account
     emit("issued", len(issued))
 
-    # ---- the attacker's fork, same captured state --------------------------
+    # ---- the attacker's fork: same captured state, NO reseed ---------------
+    # The attacker never cooperates. It replays the inherited stream position.
     atk = random.Random()
     atk.setstate(captured)
-    if reseeded:
-        atk.seed(os.urandom(32))
-        emit("barrier", "reseeded")
 
     forged = 0
     attempted = 0

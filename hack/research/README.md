@@ -392,6 +392,69 @@ working guest→host path in the test environment — most likely the parent is
 attached to a different bridge than the one being probed, which is a test-setup
 question rather than a shared-bridge defect.
 
+## Correction: the userspace probes were tautologies (2026-12-03)
+
+A review caught that the two "userspace regime" rows measured nothing about
+cloning. It was right, and this replaces them with a real measurement.
+
+### What was wrong
+
+`fork-divergence.sh` computed the userspace values *inside a fresh process at
+sample time*:
+
+```
+PR=$(python3 -c "...random.seed(1337);print([...][-1])" "$i")
+OS=$(openssl enc -aes-128-ctr -K 000102...0f -iv 0 -in /dev/zero ...)
+```
+
+Generation *i* was therefore the i-th draw of MT(1337) — a constant, identical on
+two unrelated machines that were never cloned. The OpenSSL line never called an
+RNG at all: fixed key, zero IV, zero plaintext. "Two independent libraries
+produce identical values in 40/40 generations" was guaranteed by the probe.
+
+### What replaces it
+
+`attack/prng_daemon.py` is a persistent guest process that seeds **once, before
+capture** (from `os.urandom`) and then emits its next draw each second, for two
+independent generators: CPython's Mersenne Twister and a SHA-256 counter DRBG.
+A snapshot copies that stream position, so forks resuming mid-stream should emit
+identical draws at the same generation.
+
+Measured, matched generation 30, four real forks:
+
+| Fork | `mt` | `drbg` | `boot_id` | `uuid` |
+|---|---|---|---|---|
+| 1 | `422f80c7f46cfc86` | `a89989da7464e68c` | `a6175b14…` | `0f9b320f…` |
+| 2 | `422f80c7f46cfc86` | `a89989da7464e68c` | `a6175b14…` | `5851d1e4…` |
+| 3 | `422f80c7f46cfc86` | `a89989da7464e68c` | `a6175b14…` | `54f71196…` |
+| 4 | `422f80c7f46cfc86` | `a89989da7464e68c` | `a6175b14…` | `106b603b…` |
+
+The claim survives on real evidence: **both userspace generators agree across all
+four forks**, `boot_id` is shared, and `uuid` diverges 4/4 — the last because
+`_extract_crng` mixes a fresh RDRAND value per extraction, not because anything
+fork-aware happens.
+
+The treated arm (signal + reseed) makes `boot_id` 4/4 distinct while userspace
+stays identical, which is the structural result: no kernel mechanism reaches a
+userspace stream position.
+
+### The reseed omission
+
+An earlier revision of the agent credited entropy and assumed a reseed. That is
+wrong on the kernel that ran: `credit_entropy_bits` reseeds only while
+`crng_init < 2` (v4.14.174 `drivers/char/random.c:718`), and a fork inherits
+`crng_init == 2`. Worse, the check that said `RNDRESEEDCRNG` "does not exist in
+4.14" was run against the **v4.14 tag**, not 4.14.174 — the 4.14.y stable branch
+backported it (`include/uapi/linux/random.h:39`, handler at
+`drivers/char/random.c:1982`). The agent now issues it.
+
+### Scale, stated correctly
+
+The earlier table was **4 forks x 40 generations**, not 40 forks, and the 40/40
+figure referred to generations. The fork-scale claim rests on the N=32 treated run
+and the N=16 control run, which are separate experiments with separate snapshots —
+so "before and after on the same snapshot" is still not established.
+
 ## Per-fork MAC and IP re-identification: both work (2026-12-03)
 
 Firecracker's `network_overrides` only changes the *host* side of a restored
@@ -537,6 +600,12 @@ different experiments.
 
 The comparison also shows the fix is not merely cosmetic: the control arm is the
 failure mode an agent platform ships today, and it is measurable in one command.
+
+## SUPERSEDED — the table below used tautological probes
+
+The section that follows is kept for the record but its two userspace rows are
+invalid; see "Correction: the userspace probes were tautologies" for the
+replacement measurement.
 
 ## The complete divergence table, all quantities, one run (2026-12-03)
 

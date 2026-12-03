@@ -161,13 +161,14 @@ while [ $i -lt 40 ]; do
   CR=$(/guest-randcheck 2>/dev/null | grep '^crng=' | cut -d= -f2)
   ISN=$(python3 /tmp/isn.py 2>/dev/null || echo none)
   UR=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
-  # A Python PRNG seeded BEFORE the snapshot: its stream position is inherited,
-  # which is the userspace case a kernel-level reseed cannot fix.
-  PR=$(python3 -c "import random,sys;random.seed(1337);print([random.random() for _ in range(int(sys.argv[1]))][-1])" "$i" 2>/dev/null || echo none)
-  # A second userspace generator, seeded from a fixed key so it also starts from
-  # an identical stream position. Absent openssl reports "none" rather than
-  # failing the sampler.
-  OS=$(openssl enc -aes-128-ctr -pass pass:fixedseed -nosalt -K 000102030405060708090a0b0c0d0e0f -iv 0 -in /dev/zero -iter 1 2>/dev/null | head -c 16 | od -An -tx1 | tr -d ' \n' || echo none)
+  # Userspace PRNG values come from a daemon that seeded ONCE before the
+  # snapshot and emits its next draw each second (attack/prng_daemon.py). The
+  # previous version re-seeded with a constant inside a fresh `python3 -c` at
+  # sample time, which made every generation a deterministic function of the
+  # generation index: a tautology that measured the probe, not inheritance.
+  PG=$(grep -m1 "^PGEN $i " /prng.txt 2>/dev/null || true)
+  PR=$(printf '%s' "$PG" | sed -n 's/.*mt=\([0-9a-f]*\).*/\1/p')
+  OS=$(printf '%s' "$PG" | sed -n 's/.*drbg=\([0-9a-f]*\).*/\1/p')
   echo "GEN $i crng=${CR:-unknown} uuid=$(cat /proc/sys/kernel/random/uuid) urand=$UR boot_id=$BID machine_id=$MID mac=$MAC ip=$IP prng=$PR openssl=$OS isn=${ISN:-none}" >>/samples.txt
   sync
   sleep 1
@@ -178,11 +179,15 @@ while true; do sleep 3600; done
 SAMPLER_EOF
 )
 
+# Persistent, pre-snapshot PRNG sampler. Started here so its seeded state is
+# itself part of the snapshot.
+PRNG_DAEMON=$(base64 -w0 < "$(dirname "$0")/attack/prng_daemon.py" 2>/dev/null || echo "")
+
 # `pullrun run` streams the workload's I/O and does not return while the guest
 # runs, so start it in the background; the guest keeps sampling on its own.
 cli run "$IMAGE" --backend vm --net bridge --name fdiv-parent \
   --cmd /bin/sh --cmd -c \
-  --cmd "echo $SAMPLER | base64 -d >/tmp/s.sh; echo $ISN_PROBE | base64 -d >/tmp/isn.py; sh /tmp/s.sh" \
+  --cmd "echo $SAMPLER | base64 -d >/tmp/s.sh; echo $ISN_PROBE | base64 -d >/tmp/isn.py; echo $PRNG_DAEMON | base64 -d >/tmp/prng.py; python3 /tmp/prng.py & sh /tmp/s.sh" \
   >"$OUTDIR/parent.log" 2>&1 &
 RUN_PID=$!
 for _ in $(seq 1 120); do
