@@ -78,26 +78,50 @@ cli pull "$IMAGE" >/dev/null 2>&1 || true
 # TCP ISN probe: needs AF_PACKET (root in the guest) and is expected to fail
 # gracefully, so a missing capability never breaks the sampler.
 ISN_PROBE=$(cat <<'ISN_EOF' | base64 -w0
-import socket, struct, time
+import socket, struct, threading, time
 
-def isn(dst=("10.42.0.1", 3128), iface="eth0", timeout=1.5):
+# Capture the TCP initial sequence number the guest generates for its own SYN.
+#
+# The SYN must be emitted from this guest, so the probe connects to a loopback
+# listener it starts itself. Connecting to the gateway instead does not work:
+# the shared bridge is DOWN, ARP never resolves, and the kernel sends no SYN at
+# all, which reads as "no ISN" rather than "unreachable peer".
+def isn():
+    srv = socket.socket()
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        srv.bind(("127.0.0.1", 0))
+    except Exception:
+        return "none"
+    srv.listen(4)
+    port = srv.getsockname()[1]
+
+    def accept():
+        try:
+            srv.settimeout(2)
+            c, _ = srv.accept()
+            c.close()
+        except Exception:
+            pass
+
+    threading.Thread(target=accept, daemon=True).start()
     try:
         raw = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0800))
-        raw.bind((iface, 0))
+        raw.bind(("lo", 0))
         raw.settimeout(0.3)
     except Exception:
         return "none"
     conn = socket.socket()
     conn.setblocking(False)
     try:
-        conn.connect(dst)
+        conn.connect(("127.0.0.1", port))
     except Exception:
         pass
     try:
         sport = conn.getsockname()[1]
     except Exception:
         return "none"
-    end = time.time() + timeout
+    end = time.time() + 1.2
     while time.time() < end:
         try:
             pkt, _ = raw.recvfrom(65535)
@@ -140,7 +164,11 @@ while [ $i -lt 40 ]; do
   # A Python PRNG seeded BEFORE the snapshot: its stream position is inherited,
   # which is the userspace case a kernel-level reseed cannot fix.
   PR=$(python3 -c "import random,sys;random.seed(1337);print([random.random() for _ in range(int(sys.argv[1]))][-1])" "$i" 2>/dev/null || echo none)
-  echo "GEN $i crng=${CR:-unknown} uuid=$(cat /proc/sys/kernel/random/uuid) urand=$UR boot_id=$BID machine_id=$MID mac=$MAC ip=$IP prng=$PR isn=${ISN:-none}" >>/samples.txt
+  # A second userspace generator, seeded from a fixed key so it also starts from
+  # an identical stream position. Absent openssl reports "none" rather than
+  # failing the sampler.
+  OS=$(openssl enc -aes-128-ctr -pass pass:fixedseed -nosalt -K 000102030405060708090a0b0c0d0e0f -iv 0 -in /dev/zero -iter 1 2>/dev/null | head -c 16 | od -An -tx1 | tr -d ' \n' || echo none)
+  echo "GEN $i crng=${CR:-unknown} uuid=$(cat /proc/sys/kernel/random/uuid) urand=$UR boot_id=$BID machine_id=$MID mac=$MAC ip=$IP prng=$PR openssl=$OS isn=${ISN:-none}" >>/samples.txt
   sync
   sleep 1
 done

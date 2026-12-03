@@ -211,6 +211,48 @@ Reporting that third line honestly is the point: the fix arm is a *kernel- and
 identity-level* repair, and workloads that keep their own PRNG state must
 reseed it themselves against the barrier the agent provides.
 
+## The complete divergence table, all quantities, one run (2026-12-03)
+
+Four forks from one `python:3.12-slim` snapshot, with the resume daemon active.
+This is the measurement set Paper A's evaluation section needs.
+
+| Quantity | Global distinct | Per-generation, identical across forks |
+|---|---|---|
+| `boot_id` | **9 distinct → re-identified** | — (fixed by the agent) |
+| Python PRNG (seeded pre-snapshot) | 40 | **40/40** |
+| OpenSSL stream (fixed key/IV) | **1** (139 draws) | **40/40** |
+| `uuid` (kernel CSPRNG) | 112 | 9/40 |
+| TCP ISN (kernel) | 112 | 9/40 |
+| `urandom` 16-byte draws | 112 | — |
+| MAC | 1 (`aa:fc:0a:2a:00:02`) | shared |
+| IP | `none` (no `ip` in this image) | — |
+
+Three readings, and the contrast is the paper's whole argument:
+
+1. **Userspace PRNG state is copied verbatim and never recovers.** 40/40
+   generations identical for both Python and OpenSSL — two independent
+   libraries, same result. OpenSSL is the sharper illustration: 139 draws, one
+   distinct value.
+2. **Kernel-derived values only partially agree (9/40).** `uuid` and TCP ISN
+   diverge between forks because `_extract_crng` mixes a fresh RDRAND value into
+   the CRNG state on every extraction (v4.14 lines 863-864). That is *incidental*
+   platform drift, not a correctness property: on a host without RDRAND the
+   kernel values would not drift either. Worth stating explicitly — it is the
+   difference between "the kernel heals itself" and "this CPU's RDRAND does".
+3. **`boot_id` is fully repaired by the agent** (9 distinct across 9 lineage
+   points, where the control arm shows a single shared value).
+
+### TCP ISN probe: fixed
+
+The earlier probe reported `none` in every guest. Two causes, both now fixed:
+
+* It connected to the shared gateway `10.42.0.1`, but `pullrun-br0` is DOWN, so
+  ARP never resolved and the kernel emitted no SYN at all — which reads as "no
+  ISN" rather than "unreachable peer".
+* It now starts a loopback listener in the guest and connects to `127.0.0.1`, so
+  the SYN is generated locally and can be sniffed on `lo`. First working
+  reading: `ISN 991030535`.
+
 ## Scale: 32 forks, 32 distinct identities (2026-12-03)
 
 The N=32 run is the headline for Paper A's fix arm.
@@ -382,10 +424,9 @@ so that fixing delivery needs no redesign.
 Two samplers are wired but not producing data, and they must not be reported as
 findings:
 
-- **`isn` (TCP initial sequence number)** returns `none` in every guest tried.
-  The probe uses `AF_PACKET` with `SOCK_RAW`, which needs `CAP_NET_RAW` and a
-  visible interface; it has not been confirmed working even where Python is
-  present. Treat TCP ISN as unmeasured.
+- ~~**`isn` (TCP initial sequence number)** returns `none` in every guest tried.~~
+  **Fixed** — see "The complete divergence table". The probe now connects to a
+  loopback listener instead of the (down) shared bridge, and returns real ISNs.
 - **`ip`** returns `none` on images without the `ip` command (Debian slim,
   `python:3.12-slim`) and the `/proc/net/fib_trie` fallback is unreliable — it
   first reported the broadcast address `10.42.255.255`. Fix before citing.

@@ -24,10 +24,11 @@ FIELD_RES = {
     "ip": re.compile(r"ip=(\S+)"),
     "prng": re.compile(r"prng=(\S+)"),
     "isn": re.compile(r"isn=(\S+)"),
+    "openssl": re.compile(r"openssl=(\S+)"),
 }
 
 # Keys where a duplicate across forks is the expected failure signature.
-KEYS = ("uuid", "urand", "isn", "boot_id", "machine_id", "mac", "ip", "prng")
+KEYS = ("uuid", "urand", "isn", "boot_id", "machine_id", "mac", "ip", "prng", "openssl")
 
 
 def analyze(outdir: str, requested: int) -> dict:
@@ -91,6 +92,8 @@ def analyze_by_generation(outdir: str) -> dict:
     """
     per_gen: dict[str, dict[int, collections.Counter]] = {
         "prng": collections.defaultdict(collections.Counter),
+        "openssl": collections.defaultdict(collections.Counter),
+        "isn": collections.defaultdict(collections.Counter),
         "uuid": collections.defaultdict(collections.Counter),
     }
     for path in sorted(glob.glob(os.path.join(outdir, "fork-*.txt"))):
@@ -100,6 +103,8 @@ def analyze_by_generation(outdir: str) -> dict:
                 continue
             gen = int(m.group(1))
             for key, pattern in (("prng", re.compile(r"prng=(\S+)")),
+                                 ("openssl", re.compile(r"openssl=(\S+)")),
+                                 ("isn", re.compile(r"isn=(\S+)")),
                                  ("uuid", re.compile(r"uuid=(\S+)"))):
                 found = pattern.search(line)
                 if found:
@@ -108,7 +113,7 @@ def analyze_by_generation(outdir: str) -> dict:
 
 
 def report_by_generation(per_gen: dict) -> None:
-    for key in ("prng", "uuid"):
+    for key in ("prng", "openssl", "isn", "uuid"):
         gens = per_gen.get(key) or {}
         shared = sum(1 for c in gens.values() if len(c) == 1 and sum(c.values()) > 1)
         total = sum(1 for c in gens.values() if sum(c.values()) > 1)
