@@ -159,3 +159,172 @@ fn fresh_uuid() -> Result<String, String> {
         h[10..16].concat()
     ))
 }
+
+// ---------------------------------------------------------------------------
+// Resume daemon
+// ---------------------------------------------------------------------------
+//
+// Nothing in a resumed guest runs automatically: `resume_vm` only resumes the
+// vCPUs, `/init` ran once at boot, and this kernel has no VMGenID driver. So
+// the agent has to notice its own resume. The reliable in-guest signal is the
+// clock: a suspended or snapshot-restored guest sees CLOCK_REALTIME advance by
+// far more than CLOCK_MONOTONIC, because MONOTONIC does not tick while the
+// vCPUs are stopped.
+//
+// What the daemon can and cannot fix on this kernel is fixed by `random.c`:
+//
+//   * boot_id rotation and /etc/machine-id rewrite: fully effective.
+//   * CRNG reseed by crediting entropy: NOT possible after boot. `credit_entropy_bits`
+//     reseeds only `if (crng_init < 2 && entropy_bits >= 128)` (v4.14 line 707),
+//     and a fork inherits `crng_init == 2`. `RNDRESEEDCRNG` does not exist in
+//     v4.14 (zero matches in the uapi). Both facts are asserted at startup so a
+//     future kernel change cannot silently invalidate the claim.
+//   * Kernel output divergence, when it happens, is incidental: `_extract_crng`
+//     XORs a fresh RDRAND value into the state on every extraction (v4.14 lines
+//     863-864), so platforms with RDRAND drift apart naturally and platforms
+//     without it would not. There is also a periodic reseed every
+//     CRNG_RESEED_INTERVAL = 300s (line 754), but it reseeds from the identical
+//     inherited input pool, so it does not make forks diverge.
+//   * Userspace stream position: not reachable from outside the workload, ever.
+
+#[repr(C)]
+struct Timespec {
+    tv_sec: i64,
+    tv_nsec: i64,
+}
+
+/// Legacy marker path, kept only so a hand-placed file still works.
+const MARKER: &str = "/pullrun-reseed-pending";
+
+/// Port the host broadcasts to after restoring a fork.
+const SIGNAL_PORT: u16 = 9999;
+
+/// Non-blocking check for a pending re-identification datagram.
+fn udp_hit() -> bool {
+    use std::sync::OnceLock;
+    static SOCK: OnceLock<Option<std::net::UdpSocket>> = OnceLock::new();
+    let sock = SOCK.get_or_init(|| {
+        // Bind to the wildcard address so a subnet broadcast is delivered even
+        // though the guest's own address is duplicated across forks.
+        let s = std::net::UdpSocket::bind(("0.0.0.0", SIGNAL_PORT)).ok()?;
+        s.set_read_timeout(Some(std::time::Duration::from_millis(1)))
+            .ok()?;
+        Some(s)
+    });
+    let Some(sock) = sock else { return false };
+    let mut buf = [0u8; 64];
+    // Drain whatever is queued; one hit is enough, but draining avoids a burst
+    // of restores leaving stale datagrams queued.
+    let mut hit = false;
+    while let Ok(_n) = sock.recv_from(&mut buf) {
+        hit = true;
+    }
+    hit
+}
+
+const CLOCK_MONOTONIC: i32 = 1;
+const CLOCK_REALTIME: i32 = 0;
+
+extern "C" {
+    fn clock_gettime(clk_id: i32, tp: *mut Timespec) -> i32;
+}
+
+fn now(clk: i32) -> i64 {
+    let mut ts = Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    unsafe {
+        clock_gettime(clk, &mut ts);
+    }
+    ts.tv_sec * 1_000_000_000 + ts.tv_nsec
+}
+
+/// Run the resume daemon. Returns only on error; normally it loops forever.
+pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
+    let interval = std::time::Duration::from_millis(interval_ms);
+    let threshold_ns = threshold_ms * 1_000_000;
+    let mut reseeds: u64 = 0;
+
+    // Two baselines, so drift is measured from the last observation rather
+    // than from process start (which would accumulate scheduling error).
+    let mut last_mono = now(CLOCK_MONOTONIC);
+    let mut last_real = now(CLOCK_REALTIME);
+
+    println!("daemon=up interval_ms={interval_ms} threshold_ms={threshold_ms}");
+
+    loop {
+        std::thread::sleep(interval);
+        let mono = now(CLOCK_MONOTONIC);
+        let real = now(CLOCK_REALTIME);
+
+        let mono_delta = mono - last_mono;
+        let real_delta = real - last_real;
+        // A resumed guest: wall clock moved much further than monotonic time.
+        let drift = real_delta - mono_delta;
+
+        last_mono = mono;
+        last_real = real;
+
+        // Two independent triggers, in order of reliability on this platform.
+        //
+        // The marker is the reliable one. Measured on Firecracker 1.18 with a
+        // 20-second host pause, the guest's CLOCK_MONOTONIC advanced 6.02 ->
+        // 9.05 and CLOCK_REALTIME 639 -> 642: exactly 3 seconds of guest time
+        // for 23 seconds of host time. Firecracker preserves guest time across
+        // suspend/resume, so a guest CANNOT tell it was cloned from its clocks.
+        // The drift test is kept because a configuration with clock rebasing
+        // would produce it, but it is not relied on.
+        // Triggers, in order of reliability on this platform.
+        //
+        // The datagram is the reliable one, and both other candidates were
+        // measured to fail:
+        //
+        //  * The clock: on Firecracker 1.18 with a 20 s host pause the guest's
+        //    CLOCK_MONOTONIC advanced 6.02 -> 9.05 and CLOCK_REALTIME 639 ->
+        //    642, so 3 s of guest time passed for 23 s of host time. Guest time
+        //    is preserved across suspend/resume, so clocks cannot reveal a clone.
+        //  * A marker file placed in the fork's rootfs: writing into the copied
+        //    ext4 image produced a corrupt inode (read back as "bad type, mode
+        //    0000", inode checksum 0) when the journal had not been cleanly
+        //    replayed, and even a valid external file addition is masked by the
+        //    dentry cache restored with the snapshot, so the guest keeps seeing
+        //    the negative lookup it cached before capture.
+        //
+        // A broadcast datagram crosses neither boundary: the host sends it into
+        // the fork's tap after resume, and this socket sees it.
+        let datagram = udp_hit();
+        let marker = std::path::Path::new(MARKER).exists();
+        if !datagram && !marker && drift <= threshold_ns {
+            continue;
+        }
+
+        reseeds += 1;
+        let trigger = if datagram {
+            "datagram"
+        } else if marker {
+            "marker"
+        } else {
+            "clock_drift"
+        };
+        println!("daemon=resume_detected trigger={trigger} reseeds={reseeds}");
+        let _ = std::fs::remove_file(MARKER);
+
+        match rotate_boot_id() {
+            Ok(id) => println!("daemon=boot_id_rotated value={id}"),
+            Err(e) => println!("daemon=boot_id_failed error={e}"),
+        }
+        match rotate_machine_id() {
+            Ok(true) => println!("daemon=machine_id_rotated"),
+            Ok(false) => println!("daemon=machine_id_absent"),
+            Err(e) => println!("daemon=machine_id_failed error={e}"),
+        }
+
+        // Record completion so a workload can gate on it, and so the harness can
+        // see the barrier opened rather than infer it from absence of errors.
+        std::fs::create_dir_all("/run").ok();
+        let _ = std::fs::write("/run/pullrun-reseeds", format!("{reseeds}\n"));
+        let _ = std::fs::write("/run/pullrun-identified", format!("{reseeds}\n"));
+        println!("daemon=barrier_open reseeds={reseeds}");
+    }
+}

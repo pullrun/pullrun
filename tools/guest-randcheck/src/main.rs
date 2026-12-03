@@ -34,6 +34,19 @@ extern "C" {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.len() >= 2 && args[1] == "daemon" {
+        let interval = args
+            .windows(2)
+            .find(|w| w[0] == "--interval-ms")
+            .and_then(|w| w[1].parse().ok())
+            .unwrap_or(100u64);
+        let threshold = args
+            .windows(2)
+            .find(|w| w[0] == "--threshold-ms")
+            .and_then(|w| w[1].parse().ok())
+            .unwrap_or(1000i64);
+        std::process::exit(reseed::daemon(interval, threshold));
+    }
     if args.len() >= 2 && args[1] == "reseed" {
         match args.get(2) {
             Some(path) => std::process::exit(reseed::run(path)),

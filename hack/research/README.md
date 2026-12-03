@@ -211,6 +211,83 @@ Reporting that third line honestly is the point: the fix arm is a *kernel- and
 identity-level* repair, and workloads that keep their own PRNG state must
 reseed it themselves against the barrier the agent provides.
 
+## Why a resumed guest needs the host to tell it: four mechanisms, measured
+
+Paper A's fix requires the guest to re-identify itself on resume. Getting the
+guest to *notice* the resume turned out to be the hard part, and four candidates
+were implemented and measured. Three provably cannot work on this platform.
+
+### 1. The clock does not jump — measured
+
+A guest was sampled every second, snapshotted, held stopped for 20 s, then
+restored. Guest time did not skip:
+
+```
+before snapshot:  mono=6.02  wall_uptime=11.73  wall=1796286639
+after  restore:   mono=9.05  wall_uptime=17.77  wall=1796286642
+```
+
+Three seconds of guest time for twenty-three seconds of host time.
+Firecracker preserves guest time across suspend/resume, so CLOCK_MONOTONIC and
+CLOCK_REALTIME both continue smoothly. **A guest cannot detect its own clone from
+its clocks.** This also means the "detect resume by clock drift" trick in the
+Firecracker literature does not apply under the default configuration.
+
+### 2. A file placed in the fork's rootfs is invisible — two independent reasons
+
+The obvious host signal is a marker file written into the fork's own image before
+Firecracker starts. Both halves of this fail:
+
+* **The ext4 write corrupts the inode.** The copied image still carries an
+  unreplayed journal, and `debugfs` does not replay it: the entry reads back as
+  `Type: bad type  Mode: 0000  Inode checksum: 0x00000000`. Running `e2fsck -fy`
+  first makes the write valid in isolation (verified: `Type: regular Mode: 0644`),
+  but through the restore path the resulting inode was still corrupt on three
+  separate runs.
+* **Even a valid addition is masked by the restored dentry cache.** The daemon
+  polls the path before capture and caches a negative lookup. The snapshot
+  restores that cached dentry with the guest's memory, so after resume the guest
+  keeps reporting the file absent while the host can see it on disk. Measured:
+  host view showed the inode present, guest samples showed `marker=absent` at
+  every generation.
+
+### 3. A broadcast datagram is the right shape, but was not observed to arrive
+
+The third implementation sends a broadcast UDP datagram into the fork's own
+bridge after resume (`signal_fork_reseed`: borrow `10.42.250.1/16` on `pf-<id>`,
+send three datagrams to `10.42.255.255:9999`, drop the address). Broadcast needs
+no ARP, so it reaches a guest whose address is duplicated across forks. The
+in-guest daemon binds `0.0.0.0:9999` and reseeds on receipt.
+
+The send completes without error and logs no warning, but the treated forks still
+reported `reseeds=0` and an unchanged `boot_id`, so the datagram was not observed
+to reach the guest listener. This is **unresolved**, not disproven — the likely
+causes are the listener failing to bind at `/init` time, or the frame being
+dropped before the guest's virtio-net queue is reactivated after resume. The
+honest status is: mechanism implemented, end-to-end delivery unverified.
+
+### What this means for the paper
+
+The negative results are the contribution, not a detour. The AWS mechanisms
+paper says an "external fence" is required; these measurements show *why* pure
+guest-side detection cannot supply one on this stack: the guest is given no
+observable difference between "I am the original" and "I am a clone". The fence
+has to be host-driven, and the paper should present the four candidates with
+their measurements rather than presenting the naive version as viable.
+
+It also sharpens the 4.14 limitation: a 5.18+ kernel with VMGenID solves exactly
+this notification problem, which is the strongest argument for the kernel
+replacement note.
+
+### Status of the treated arm
+
+Still unmeasured. The reseed agent itself is verified working when invoked in a
+live guest (boot_id changes, `reseed_crng=ok`), and the control arm is measured
+(both forks share `boot_id` and the PRNG value at every generation). What is
+missing is delivery of the trigger, per section 3. `reseed.rs` and the runtime
+signal are committed in this state, with the daemon including all three triggers
+so that fixing delivery needs no redesign.
+
 ## Probes that do not work yet (do not cite)
 
 Two samplers are wired but not producing data, and they must not be reported as

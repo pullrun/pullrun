@@ -416,6 +416,50 @@ impl FirecrackerExecutor {
 }
 
 /// Copy a VM disk image, preserving holes where the platform supports it.
+/// Broadcast a re-identification datagram into a fork's own bridge.
+///
+/// The fork bridge carries no IP by design, so one is borrowed for the duration
+/// of the send: the datagram goes to the subnet broadcast address, which needs no
+/// ARP resolution and therefore reaches a guest whose address is duplicated
+/// across forks. The in-guest daemon listens on this port and reseeds on receipt.
+fn signal_fork_reseed(bridge: &str) -> Result<(), String> {
+    const SIGNAL_PORT: u16 = 9999;
+    const BORROWED: &str = "10.42.250.1/16";
+
+    let added = std::process::Command::new("ip")
+        .args(["addr", "add", BORROWED, "dev", bridge])
+        .output()
+        .map_err(|e| format!("ip addr add: {e}"))?;
+    // "Address already assigned" is fine: a previous fork left it behind.
+    if !added.status.success() {
+        let err = String::from_utf8_lossy(&added.stderr);
+        if !err.contains("File exists") {
+            return Err(format!("ip addr add {bridge}: {err}"));
+        }
+    }
+
+    let result = (|| -> Result<(), String> {
+        let sock = std::net::UdpSocket::bind("0.0.0.0:0")
+            .map_err(|e| format!("bind signal socket: {e}"))?;
+        sock.set_broadcast(true)
+            .map_err(|e| format!("set_broadcast: {e}"))?;
+        // Send repeatedly: the guest's listener starts with /init and a single
+        // datagram can race the network stack coming up after resume.
+        for _ in 0..3 {
+            if let Err(e) = sock.send_to(b"reseed", ("10.42.255.255", SIGNAL_PORT)) {
+                return Err(format!("send signal: {e}"));
+            }
+            std::thread::sleep(std::time::Duration::from_millis(120));
+        }
+        Ok(())
+    })();
+
+    let _ = std::process::Command::new("ip")
+        .args(["addr", "del", BORROWED, "dev", bridge])
+        .output();
+    result
+}
+
 fn copy_image_file(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
     #[cfg(target_os = "linux")]
     {
@@ -526,6 +570,15 @@ async fn restore_snapshot_inner(
             drive_path.display()
         ))
     })?;
+
+    // Tell the resumed guest it was cloned. This has to come from the host:
+    // measured on Firecracker 1.18 with a 20 s pause, the guest's
+    // CLOCK_MONOTONIC advanced 6.02 -> 9.05 and CLOCK_REALTIME 639 -> 642, so
+    // exactly 3 s of guest time passed for 23 s of host time. Guest time is
+    // preserved across suspend/resume, so a guest cannot detect its own clone
+    // from its clocks, and the 4.14 kernel has no VMGenID driver to notify it.
+    // The in-guest daemon polls for this marker and re-identifies on finding it.
+    let is_fork = network.as_ref().map(|n| n.fork).unwrap_or(false);
 
     // The snapshot references the host TAP by name, so it must exist
     // before Firecracker loads the state. Fork restores get a unique TAP
@@ -647,6 +700,21 @@ async fn restore_snapshot_inner(
             .await
         {
             Ok(()) => {
+                // The fork is resumed: tell its guest it was cloned, since the
+                // guest provably cannot tell (its clock does not jump and the
+                // dentry cache restored with the snapshot hides host-side file
+                // changes). Best-effort: a fork that misses the signal keeps the
+                // inherited identity, which is exactly what the control arm
+                // measures.
+                if is_fork {
+                    if let Err(e) = signal_fork_reseed(&fork_bridge) {
+                        tracing::warn!(
+                            bridge = %fork_bridge,
+                            error = %e,
+                            "could not signal fork for re-identification"
+                        );
+                    }
+                }
                 loaded = Some((spawned, pid));
                 break;
             }

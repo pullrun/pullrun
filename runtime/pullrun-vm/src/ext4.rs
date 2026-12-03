@@ -454,6 +454,14 @@ fn init_prelude() -> String {
     s.push_str("if [ -c /dev/hwrng ]; then\n");
     s.push_str("  dd if=/dev/hwrng of=/dev/urandom bs=64 count=1 2>/dev/null || true\n");
     s.push_str("fi\n");
+    // Resume daemon. Nothing in a resumed guest runs automatically — the vCPUs
+    // resume, /init does not re-run, and this kernel has no VMGenID driver — so
+    // the daemon detects its own resume from the wall-clock/monotonic drift and
+    // re-identifies the guest before opening /run/pullrun-identified. Started
+    // last, so it cannot observe a half-initialized guest.
+    s.push_str("if [ -x /guest-seed ]; then\n");
+    s.push_str("  /guest-seed daemon >/dev/ttyS0 2>&1 &\n");
+    s.push_str("fi\n");
     s
 }
 
@@ -489,6 +497,12 @@ mod tests {
         let wipe = prelude
             .find("rm -f /pullrun-entropy")
             .expect("wipes the seed");
+        let daemon = prelude
+            .find("/guest-seed daemon")
+            .expect("starts the resume daemon");
+        // The daemon must start after the seed is wiped, or it could race the
+        // seeder and re-identify a guest whose CRNG is not yet credited.
+        assert!(wipe < daemon, "daemon starts after the seed is wiped");
         // Mounts first (probing needs /proc), seeding after, wipe last.
         assert!(mount_proc < mount_sys, "proc before sysfs");
         assert!(
