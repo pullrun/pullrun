@@ -488,7 +488,10 @@ fn signal_fork_reseed(tap: &str, guest_mac: &str) -> Result<(), String> {
     }
     let s = unsafe { libc::socket(AF_PACKET, SOCK_RAW_AF, 0) };
     if s < 0 {
-        return Err(format!("AF_PACKET socket: {}", std::io::Error::last_os_error()));
+        return Err(format!(
+            "AF_PACKET socket: {}",
+            std::io::Error::last_os_error()
+        ));
     }
     let mut addr: SockaddrLl = unsafe { std::mem::zeroed() };
     addr.sll_family = AF_PACKET as u16;
@@ -512,14 +515,7 @@ fn signal_fork_reseed(tap: &str, guest_mac: &str) -> Result<(), String> {
 
     let mut last_err = None;
     for _ in 0..5 {
-        let n = unsafe {
-            libc::send(
-                s,
-                frame.as_ptr() as *const libc::c_void,
-                frame.len(),
-                0,
-            )
-        };
+        let n = unsafe { libc::send(s, frame.as_ptr() as *const libc::c_void, frame.len(), 0) };
         if n < 0 {
             last_err = Some(std::io::Error::last_os_error());
         }
@@ -765,7 +761,11 @@ async fn restore_snapshot_inner(
         .map(|d| d.join("no-realtime-clock"))
         .unwrap_or_else(|| std::path::PathBuf::from("no-realtime-clock"));
     let known_lacks_realtime = no_realtime_marker.exists();
-    let attempts: &[bool] = if known_lacks_realtime { &[false] } else { &[true, false] };
+    let attempts: &[bool] = if known_lacks_realtime {
+        &[false]
+    } else {
+        &[true, false]
+    };
 
     let mut loaded: Option<(tokio::process::Child, u32)> = None;
     let mut load_error: Option<String> = None;
@@ -834,8 +834,9 @@ async fn restore_snapshot_inner(
                 // `PULLRUN_FORK_SIGNAL=off` produces the control arm: forks resume
                 // with the parent's inherited identity, which is what the
                 // no-fix baseline must measure.
-                let signalling_enabled =
-                    std::env::var("PULLRUN_FORK_SIGNAL").map(|v| v != "off").unwrap_or(true);
+                let signalling_enabled = std::env::var("PULLRUN_FORK_SIGNAL")
+                    .map(|v| v != "off")
+                    .unwrap_or(true);
                 if is_fork && signalling_enabled {
                     // Signal through the tap: routing to the guest's duplicated
                     // IP does not work across the fork bridge (measured 100%
