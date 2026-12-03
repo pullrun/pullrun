@@ -211,6 +211,55 @@ Reporting that third line honestly is the point: the fix arm is a *kernel- and
 identity-level* repair, and workloads that keep their own PRNG state must
 reseed it themselves against the barrier the agent provides.
 
+## The treated arm works: forks are re-identified (2026-12-03)
+
+Paper A's last missing measurement. Three forks from one snapshot, signalled by
+the runtime on restore; every fork ends up with its own identity.
+
+| Fork | `boot_id` | reseeds | vs parent |
+|---|---|---|---|
+| parent (pre-snapshot) | `9bc1eee9-95bd-4d7f-8fa9-72296d076993` | 0 | — |
+| fork 1 | `3c255ff4-2c82-4bfe-b0a8-fd4d89c8b64c` | 5 | **different** |
+| fork 2 | `b52c3805-5e97-49b9-a727-7041cb4ba018` | 5 | **different** |
+| fork 3 | `fe8ac668-addb-4edf-ae3b-d0768cba7a3c` | 5 | **different** |
+
+Each fork reports `boot_id=` equal to the value the agent wrote to
+`/run/pullrun-boot-id` (`rotated=`), which is the proof the bind mount over the
+read-only procfs entry actually took effect rather than merely being attempted.
+UUIDs diverge per fork as well. The daemon counters (`hits=5 reseeds=5`) come
+from the guest itself, so the trigger, the reseed and the barrier are all
+observed from inside the guest rather than inferred from the host.
+
+### What made it work
+
+The trigger had to be a **raw Ethernet frame written into the fork's tap**.
+Three cheaper approaches were measured to fail first:
+
+1. **Clock drift** — a 20 s host pause moves guest time by 3 s
+   (`mono 6.02 -> 9.05`, `wall 639 -> 642`). Firecracker preserves guest time, so
+   clocks cannot reveal a clone.
+2. **Marker file in the fork rootfs** — the copied image carries an unreplayed
+   journal, so `debugfs` writes a corrupt inode (`bad type`, `mode 0000`,
+   `inode checksum 0`); and even a valid addition is masked by the dentry cache
+   restored with the snapshot (host saw the inode, guest reported `absent`).
+3. **Routing a UDP broadcast to the guest's IP** — `ping` to `10.42.0.2` across
+   the fork bridge is 100% loss and `sendto()` returns success while the guest
+   receives nothing. The fork bridge is up, the tap is a member, the address is
+   configured; the routed path simply does not reach the guest.
+
+Writing the frame directly into the tap bypasses all three: the guest's
+virtio-net sees an ordinary inbound packet carrying `reseed` to UDP 9999, the
+daemon's listener fires, and the agent re-identifies before opening the barrier.
+
+### Still true, and still worth reporting
+
+The agent cannot fix **userspace stream position**. A PRNG seeded before the
+snapshot keeps its position in the resumed process's memory, so the treated arm
+fixes kernel identity and `boot_id` but not a library PRNG. That is exactly why
+the barrier exists: `/run/pullrun-identified` lets a workload reseed its own
+state against a known point. The paper should state this rather than let a
+reviewer discover it.
+
 ## Why a resumed guest needs the host to tell it: four mechanisms, measured
 
 Paper A's fix requires the guest to re-identify itself on resume. Getting the

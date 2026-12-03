@@ -199,29 +199,6 @@ const MARKER: &str = "/pullrun-reseed-pending";
 /// Port the host broadcasts to after restoring a fork.
 const SIGNAL_PORT: u16 = 9999;
 
-/// Non-blocking check for a pending re-identification datagram.
-fn udp_hit() -> bool {
-    use std::sync::OnceLock;
-    static SOCK: OnceLock<Option<std::net::UdpSocket>> = OnceLock::new();
-    let sock = SOCK.get_or_init(|| {
-        // Bind to the wildcard address so a subnet broadcast is delivered even
-        // though the guest's own address is duplicated across forks.
-        let s = std::net::UdpSocket::bind(("0.0.0.0", SIGNAL_PORT)).ok()?;
-        s.set_read_timeout(Some(std::time::Duration::from_millis(1)))
-            .ok()?;
-        Some(s)
-    });
-    let Some(sock) = sock else { return false };
-    let mut buf = [0u8; 64];
-    // Drain whatever is queued; one hit is enough, but draining avoids a burst
-    // of restores leaving stale datagrams queued.
-    let mut hit = false;
-    while let Ok(_n) = sock.recv_from(&mut buf) {
-        hit = true;
-    }
-    hit
-}
-
 const CLOCK_MONOTONIC: i32 = 1;
 const CLOCK_REALTIME: i32 = 0;
 
@@ -240,18 +217,60 @@ fn now(clk: i32) -> i64 {
     ts.tv_sec * 1_000_000_000 + ts.tv_nsec
 }
 
+/// Non-blocking check for a pending re-identification datagram.
+///
+/// Returns `(bound, hit)`. Reporting the bind result matters: a listener that
+/// silently failed to bind looks exactly like a host that never sent anything,
+/// and the two need very different fixes.
+fn udp_poll() -> (bool, bool) {
+    use std::sync::OnceLock;
+    static SOCK: OnceLock<Option<std::net::UdpSocket>> = OnceLock::new();
+    let sock = SOCK.get_or_init(|| {
+        // Bind to the wildcard address so a subnet broadcast is delivered even
+        // though the guest's own address is duplicated across forks.
+        match std::net::UdpSocket::bind(("0.0.0.0", SIGNAL_PORT)) {
+            Ok(s) => {
+                let _ = s.set_read_timeout(Some(std::time::Duration::from_millis(1)));
+                Some(s)
+            }
+            Err(_) => None,
+        }
+    });
+    let Some(sock) = sock else { return (false, false) };
+    let mut buf = [0u8; 64];
+    let mut hit = false;
+    while let Ok(_n) = sock.recv_from(&mut buf) {
+        hit = true;
+    }
+    (true, hit)
+}
+
+/// Publish daemon state where both the workload and the harness can read it.
+///
+/// This is deliberately a plain file rather than console output: the guest's
+/// serial console is not captured per-VM on this runtime, so anything the
+/// daemon prints is invisible after the fact. A file the sampler echoes into
+/// its own synced log is observable.
+fn publish(state: &str) {
+    let _ = std::fs::write("/pullrun-daemon-state", format!("{state}\n"));
+}
+
 /// Run the resume daemon. Returns only on error; normally it loops forever.
 pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
     let interval = std::time::Duration::from_millis(interval_ms);
     let threshold_ns = threshold_ms * 1_000_000;
     let mut reseeds: u64 = 0;
+    let mut ticks: u64 = 0;
+    let mut hits: u64 = 0;
 
     // Two baselines, so drift is measured from the last observation rather
     // than from process start (which would accumulate scheduling error).
     let mut last_mono = now(CLOCK_MONOTONIC);
     let mut last_real = now(CLOCK_REALTIME);
 
-    println!("daemon=up interval_ms={interval_ms} threshold_ms={threshold_ms}");
+    let (bound, _) = udp_poll();
+    println!("daemon=up interval_ms={interval_ms} threshold_ms={threshold_ms} udp_bound={bound}");
+    publish(&format!("up udp_bound={bound} ticks=0 hits=0 reseeds=0"));
 
     loop {
         std::thread::sleep(interval);
@@ -293,7 +312,16 @@ pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
         //
         // A broadcast datagram crosses neither boundary: the host sends it into
         // the fork's tap after resume, and this socket sees it.
-        let datagram = udp_hit();
+        let (_bound, datagram) = udp_poll();
+        ticks += 1;
+        if datagram {
+            hits += 1;
+        }
+        if ticks % 10 == 0 {
+            publish(&format!(
+                "up udp_bound={_bound} ticks={ticks} hits={hits} reseeds={reseeds}"
+            ));
+        }
         let marker = std::path::Path::new(MARKER).exists();
         if !datagram && !marker && drift <= threshold_ns {
             continue;
@@ -322,6 +350,9 @@ pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
 
         // Record completion so a workload can gate on it, and so the harness can
         // see the barrier opened rather than infer it from absence of errors.
+        publish(&format!(
+            "up udp_bound={_bound} ticks={ticks} hits={hits} reseeds={reseeds} last_trigger={trigger}"
+        ));
         std::fs::create_dir_all("/run").ok();
         let _ = std::fs::write("/run/pullrun-reseeds", format!("{reseeds}\n"));
         let _ = std::fs::write("/run/pullrun-identified", format!("{reseeds}\n"));

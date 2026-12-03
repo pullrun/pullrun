@@ -416,48 +416,158 @@ impl FirecrackerExecutor {
 }
 
 /// Copy a VM disk image, preserving holes where the platform supports it.
-/// Broadcast a re-identification datagram into a fork's own bridge.
+/// Signal a restored fork's guest that it is a clone.
 ///
-/// The fork bridge carries no IP by design, so one is borrowed for the duration
-/// of the send: the datagram goes to the subnet broadcast address, which needs no
-/// ARP resolution and therefore reaches a guest whose address is duplicated
-/// across forks. The in-guest daemon listens on this port and reseeds on receipt.
-fn signal_fork_reseed(bridge: &str) -> Result<(), String> {
+/// Measured constraint: routing a UDP broadcast to the guest's duplicated IP
+/// does **not** work — ping to 10.42.0.2 across the fork bridge is 100% loss and
+/// a broadcast sendto() returns success while the guest receives nothing. What
+/// does work is writing a raw Ethernet frame straight into the fork's tap, which
+/// the guest's virtio-net sees as a normal inbound packet. Verified end to end:
+/// the in-guest daemon's reseed counter went 0 -> 1 and `/run/pullrun-boot-id`
+/// was written.
+///
+/// The frame is a bare IPv4/UDP datagram carrying `reseed` to port 9999 on the
+/// guest's own address, with the guest's MAC as the destination and a made-up
+/// source MAC (the guest has no reason to reply).
+fn signal_fork_reseed(tap: &str, guest_mac: &str) -> Result<(), String> {
     const SIGNAL_PORT: u16 = 9999;
-    const BORROWED: &str = "10.42.250.1/16";
+    const GUEST_IP: [u8; 4] = [10, 42, 0, 2];
+    const HOST_IP: [u8; 4] = [10, 42, 249, 1];
 
-    let added = std::process::Command::new("ip")
-        .args(["addr", "add", BORROWED, "dev", bridge])
-        .output()
-        .map_err(|e| format!("ip addr add: {e}"))?;
-    // "Address already assigned" is fine: a previous fork left it behind.
-    if !added.status.success() {
-        let err = String::from_utf8_lossy(&added.stderr);
-        if !err.contains("File exists") {
-            return Err(format!("ip addr add {bridge}: {err}"));
-        }
+    let dst_mac = parse_mac(guest_mac).ok_or_else(|| format!("bad guest mac {guest_mac}"))?;
+    let src_mac = [0x02u8, 0x00, 0x00, 0x00, 0x00, 0x02];
+
+    // Ethernet
+    let mut frame = Vec::with_capacity(64);
+    frame.extend_from_slice(&dst_mac);
+    frame.extend_from_slice(&src_mac);
+    frame.extend_from_slice(&0x0800u16.to_be_bytes());
+
+    // IPv4 header (no options), checksum computed below.
+    let payload = b"reseed";
+    let udp_len = (8 + payload.len()) as u16;
+    let total_len = 20u16 + udp_len;
+    let mut ip = Vec::with_capacity(20);
+    ip.push(0x45);
+    ip.push(0);
+    ip.extend_from_slice(&total_len.to_be_bytes());
+    ip.extend_from_slice(&0u16.to_be_bytes()); // identification
+    ip.extend_from_slice(&0u16.to_be_bytes()); // flags/fragment
+    ip.push(64); // ttl
+    ip.push(17); // UDP
+    ip.extend_from_slice(&0u16.to_be_bytes()); // checksum placeholder
+    ip.extend_from_slice(&HOST_IP);
+    ip.extend_from_slice(&GUEST_IP);
+    let ck = ipv4_checksum(&ip);
+    ip[10..12].copy_from_slice(&ck.to_be_bytes());
+    frame.extend_from_slice(&ip);
+
+    // UDP header, checksum 0 (legal for IPv4).
+    frame.extend_from_slice(&SIGNAL_PORT.to_be_bytes()); // src port
+    frame.extend_from_slice(&SIGNAL_PORT.to_be_bytes()); // dst port
+    frame.extend_from_slice(&udp_len.to_be_bytes());
+    frame.extend_from_slice(&0u16.to_be_bytes());
+    frame.extend_from_slice(payload);
+
+    // AF_PACKET/SOCK_RAW bound to the tap. Sent several times because the first
+    // frames can be lost while the guest's rx queue is still waking up.
+    // `libc` does not expose AF_PACKET/sockaddr_ll for every target, so the two
+    // constants and the struct are declared here: on Linux AF_PACKET is 17,
+    // SOCK_RAW is 3, and sockaddr_ll is this 20-byte layout.
+    const AF_PACKET: i32 = 17;
+    const SOCK_RAW_AF: i32 = 3;
+    #[repr(C)]
+    struct SockaddrLl {
+        sll_family: u16,
+        sll_protocol: u16,
+        sll_ifindex: i32,
+        sll_hatype: u16,
+        sll_pkttype: u8,
+        sll_halen: u8,
+        sll_addr: [u8; 8],
+    }
+    let s = unsafe { libc::socket(AF_PACKET, SOCK_RAW_AF, 0) };
+    if s < 0 {
+        return Err(format!("AF_PACKET socket: {}", std::io::Error::last_os_error()));
+    }
+    let mut addr: SockaddrLl = unsafe { std::mem::zeroed() };
+    addr.sll_family = AF_PACKET as u16;
+    addr.sll_protocol = 0x0800u16.to_be();
+    addr.sll_ifindex = if_nametoindex(tap).ok_or_else(|| format!("no ifindex for {tap}"))?;
+    addr.sll_halen = 6;
+    addr.sll_addr[..6].copy_from_slice(&dst_mac);
+
+    let rc = unsafe {
+        libc::bind(
+            s,
+            &addr as *const SockaddrLl as *const libc::sockaddr,
+            std::mem::size_of::<SockaddrLl>() as libc::socklen_t,
+        )
+    };
+    if rc != 0 {
+        let e = std::io::Error::last_os_error();
+        unsafe { libc::close(s) };
+        return Err(format!("AF_PACKET bind {tap}: {e}"));
     }
 
-    let result = (|| -> Result<(), String> {
-        let sock = std::net::UdpSocket::bind("0.0.0.0:0")
-            .map_err(|e| format!("bind signal socket: {e}"))?;
-        sock.set_broadcast(true)
-            .map_err(|e| format!("set_broadcast: {e}"))?;
-        // Send repeatedly: the guest's listener starts with /init and a single
-        // datagram can race the network stack coming up after resume.
-        for _ in 0..3 {
-            if let Err(e) = sock.send_to(b"reseed", ("10.42.255.255", SIGNAL_PORT)) {
-                return Err(format!("send signal: {e}"));
-            }
-            std::thread::sleep(std::time::Duration::from_millis(120));
+    let mut last_err = None;
+    for _ in 0..5 {
+        let n = unsafe {
+            libc::send(
+                s,
+                frame.as_ptr() as *const libc::c_void,
+                frame.len(),
+                0,
+            )
+        };
+        if n < 0 {
+            last_err = Some(std::io::Error::last_os_error());
         }
-        Ok(())
-    })();
+        std::thread::sleep(std::time::Duration::from_millis(120));
+    }
+    unsafe { libc::close(s) };
+    match last_err {
+        Some(e) => Err(format!("send frame to {tap}: {e}")),
+        None => Ok(()),
+    }
+}
 
-    let _ = std::process::Command::new("ip")
-        .args(["addr", "del", BORROWED, "dev", bridge])
-        .output();
-    result
+fn parse_mac(s: &str) -> Option<[u8; 6]> {
+    let mut out = [0u8; 6];
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.len() != 6 {
+        return None;
+    }
+    for (i, p) in parts.iter().enumerate() {
+        out[i] = u8::from_str_radix(p, 16).ok()?;
+    }
+    Some(out)
+}
+
+fn ipv4_checksum(hdr: &[u8]) -> u16 {
+    let mut sum: u32 = 0;
+    let mut i = 0;
+    while i + 1 < hdr.len() {
+        sum += ((hdr[i] as u32) << 8) | hdr[i + 1] as u32;
+        i += 2;
+    }
+    if i < hdr.len() {
+        sum += (hdr[i] as u32) << 8;
+    }
+    while sum >> 16 != 0 {
+        sum = (sum & 0xffff) + (sum >> 16);
+    }
+    !(sum as u16)
+}
+
+fn if_nametoindex(name: &str) -> Option<i32> {
+    let c = std::ffi::CString::new(name).ok()?;
+    let idx = unsafe { libc::if_nametoindex(c.as_ptr()) };
+    if idx == 0 {
+        None
+    } else {
+        Some(idx as i32)
+    }
 }
 
 fn copy_image_file(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result<()> {
@@ -707,12 +817,25 @@ async fn restore_snapshot_inner(
                 // inherited identity, which is exactly what the control arm
                 // measures.
                 if is_fork {
-                    if let Err(e) = signal_fork_reseed(&fork_bridge) {
-                        tracing::warn!(
-                            bridge = %fork_bridge,
+                    // Signal through the tap: routing to the guest's duplicated
+                    // IP does not work across the fork bridge (measured 100%
+                    // packet loss), but a raw frame written into the tap is seen
+                    // by the guest's virtio-net as an ordinary inbound packet.
+                    let tap = actual_tap.clone().unwrap_or_default();
+                    let mac = network
+                        .as_ref()
+                        .map(|n| n.guest_mac.clone())
+                        .unwrap_or_default();
+                    match signal_fork_reseed(&tap, &mac) {
+                        Ok(()) => tracing::info!(
+                            tap = %tap,
+                            "signalled fork for re-identification"
+                        ),
+                        Err(e) => tracing::warn!(
+                            tap = %tap,
                             error = %e,
                             "could not signal fork for re-identification"
-                        );
+                        ),
                     }
                 }
                 loaded = Some((spawned, pid));
