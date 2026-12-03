@@ -13,14 +13,22 @@ set -uo pipefail
 FAIL=0
 
 fetch() {  # $1=url $2=out $3=min-bytes ; echoes "http=<code> bytes=<n>"
-  local url="$1" out="$2" min="$3" code size
-  code=$(curl -sL --max-time 45 -w "%{http_code}" -o "$out" "$url")
-  size=$(wc -c < "$out" 2>/dev/null || echo 0)
-  echo "http=$code bytes=$size"
-  if [[ "$code" != "200" || "$size" -lt "$min" ]]; then
-    echo "  INVALID response (need http=200 and >=$min bytes) — not evidence" >&2
-    return 1
-  fi
+  local url="$1" out="$2" min="$3" code size attempt
+  # Retry transient rate limits with backoff. Without this a 429 shows up as a
+  # red check, which is correct but noisy: the gate must refuse the response, not
+  # fail the run, when the limit is momentary.
+  for attempt in 1 2 3; do
+    code=$(curl -sL --max-time 45 -w "%{http_code}" -o "$out" "$url")
+    size=$(wc -c < "$out" 2>/dev/null || echo 0)
+    echo "http=$code bytes=$size${attempt:+ (attempt $attempt)}"
+    if [[ "$code" == "200" && "$size" -ge "$min" ]]; then
+      return 0
+    fi
+    [[ "$code" == "429" ]] || break
+    sleep $((attempt * 5))
+  done
+  echo "  INVALID response (need http=200 and >=$min bytes) — not evidence" >&2
+  return 1
 }
 
 check() {  # $1=label $2=file $3=pattern $4=expected-count [$5=grep flags]
