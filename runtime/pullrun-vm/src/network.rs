@@ -246,21 +246,34 @@ pub fn ensure_bridge_named(
     }
 
     let bridge_already_existed = link_exists(bridge_name)?;
+    let prefix = cidr.split('/').nth(1).unwrap_or("16");
     if bridge_already_existed {
         debug!(bridge = bridge_name, "bridge already exists");
     } else {
-        // Extract prefix length from CIDR (e.g. "10.0.1.0/24" -> 24)
-        let prefix = cidr.split('/').nth(1).unwrap_or("16");
         info!(bridge = bridge_name, cidr = cidr, "creating bridge");
         run_ip(&["link", "add", bridge_name, "type", "bridge"])?;
-        run_ip(&["link", "set", bridge_name, "up"])?;
-        run_ip(&[
-            "addr",
-            "add",
-            &format!("{gateway}/{prefix}"),
-            "dev",
-            bridge_name,
-        ])?;
+    }
+
+    // Repair a pre-existing bridge. This used to run only on first creation,
+    // which meant a bridge left DOWN - by a crashed run, a reboot, or an
+    // operator - stayed DOWN forever and silently isolated every VM attached to
+    // it. Observed symptom: the guest has the right address and gateway, its ARP
+    // table never populates (a DOWN bridge drops the requests), and nothing
+    // reports an error. Both calls are idempotent.
+    run_ip(&["link", "set", bridge_name, "up"])?;
+    let addr = format!("{gateway}/{prefix}");
+    let out = Command::new("ip")
+        .args(["addr", "add", &addr, "dev", bridge_name])
+        .output()
+        .map_err(|e| VmNetError::IpCommand(format!("ip addr add: {e}")))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        // "File exists" is the idempotent no-op path.
+        if !err.contains("File exists") {
+            return Err(VmNetError::IpCommand(format!(
+                "ip addr add {addr} dev {bridge_name}: {err}"
+            )));
+        }
     }
 
     // Best-effort: enable IPv4 forwarding.

@@ -289,6 +289,57 @@ the kernel and the agent can re-identify the *guest*, but userspace stream
 position is only reachable from inside the workload — so the barrier exists to
 tell it when.
 
+## Why guest networking never worked here: virtio DMA fails on this kernel (2026-12-03)
+
+Chasing "a re-identified fork can't reach the network" ended at a cause that has
+nothing to do with identity, bridges, NAT or firewalls. The guest kernel says it
+plainly at boot:
+
+```
+virtio-mmio virtio-mmio.0: Failed to enable 64-bit or 32-bit DMA.  Trying to continue, but this might not work.
+virtio-mmio virtio-mmio.1: Failed to enable 64-bit or 32-bit DMA.  Trying to continue, but this might not work.
+virtio-mmio virtio-mmio.2: Failed to enable 64-bit or 32-bit DMA.  Trying to continue, but this might not work.
+```
+
+All three virtio-mmio devices fail to negotiate DMA. The kernel continues, and
+the failure is silent from then on: eth0 exists, the kernel's `ip=` autoconfig
+gives it `10.42.0.2/16` with gateway `10.42.0.1`, the link reports
+`UP,LOWER_UP`, the route table is correct — and **not one frame reaches the
+host**. Measured: `tcpdump -i pullrun-br0` during a guest's TCP attempt captured
+**0 packets**, and the guest's own eth0 counters barely move (9 rx / 6 tx after
+five attempts).
+
+### What that means for every negative result in this file
+
+The chain of failed connectivity probes — gateway ping, host public IP, 8.8.8.8,
+a listener on 3128, ufw on and off — all fail for this one reason. The shared
+bridge, the address/route programming, MAC re-identification and the
+re-identification signal itself are all sound; the data path underneath them was
+never working on this host. A raw frame written *into* the tap is received by the
+guest precisely because that path bypasses the guest's virtio TX queue.
+
+### The real fix, and it is the one already on the roadmap
+
+Firecracker 1.18 expects a guest kernel that supports the modern virtio-mmio DMA
+negotiation; the 4.14.174 kernel predates it. Replacing the guest kernel with a
+5.4+ build (the `tools/build-kernel-image/firecracker.config` fragment already in
+the tree) is the fix — and it is now motivated by something stronger than "that
+kernel is old": on this kernel **guest networking cannot work at all**, which
+also means every network-dependent measurement in this repo (egress proxy
+end-to-end, P2P sync, port publishing) has been unverifiable on this host.
+
+### A genuine bug fixed along the way
+
+`ensure_bridge_named` used to bring the bridge up and add its address **only when
+it created the bridge**. A bridge left DOWN — by a crashed run, a reboot, or an
+operator — therefore stayed DOWN forever and silently isolated every VM attached
+to it. It now repairs the link and the address unconditionally; both calls are
+idempotent.
+
+Also worth recording: cleaning up after these runs removed **389 leaked tap
+devices** from `pullrun-br0`. That is a real resource leak in teardown and should
+be fixed before any fleet-scale run.
+
 ## Shared-bridge topology: infrastructure in place, connectivity unproven (2026-12-03)
 
 The per-fork bridge made duplicate addresses harmless but is not the topology a
@@ -331,7 +382,8 @@ environment, and it is not caused by these changes:
 
 So the honest state is: the topology and address programming exist and the
 identity is adopted, but **"a re-identified fork can reach the network" is not
-yet measured.** Before the paper claims shared-bridge operation, this needs a
+yet measured.** The cause is now known and is not in this code — see "Why guest
+networking never worked here" below: the guest kernel cannot enable virtio DMA. Before the paper claims shared-bridge operation, this needs a
 working guest→host path in the test environment — most likely the parent is
 attached to a different bridge than the one being probed, which is a test-setup
 question rather than a shared-bridge defect.
