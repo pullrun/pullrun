@@ -211,6 +211,46 @@ Reporting that third line honestly is the point: the fix arm is a *kernel- and
 identity-level* repair, and workloads that keep their own PRNG state must
 reseed it themselves against the barrier the agent provides.
 
+## Scale: 32 forks, 32 distinct identities (2026-12-03)
+
+The N=32 run is the headline for Paper A's fix arm.
+
+```
+parent boot_id  9b64d7f0-ded5-4046-84af-18e2f2d0c52e
+restored        32          elapsed 288 s
+signals sent    32
+distinct boot_ids 32 of 32   (none equal to the parent)
+forks with reseeds=0  0
+restore failures      0
+```
+
+Every fork came out with its own identity, and the guest's own reseed counter
+confirms the agent ran in each one. N=16 was clean earlier as well (16/16
+distinct, 0 pending), so the result is stable across a 2x change in fan-out.
+
+### Two real bugs this scale run found
+
+Neither was visible at N=4:
+
+1. **`clock_realtime` retry was unbounded per fork.** Each restore that hit a
+   snapshot without kvm-clock realtime state paid a doomed Firecracker start
+   (~11 s) before retrying. The rejection is a property of the snapshot, so it
+   is now recorded next to the snapshot's rootfs as `no-realtime-clock` and
+   subsequent forks skip straight to the working configuration. The marker must
+   key off the *persistent* snapshot directory: `state_path` points into a
+   throwaway `.restore-<workload>` copy that is deleted after each restore, so a
+   marker written there is never seen again.
+2. **The store filled the tmpfs at fork 27.** `ENOSPC` on `write mem`, which
+   surfaces as `FailedPrecondition: rebuild memory pages: ... No space left on
+   device`. Each fork materialises its own memory file and rootfs, so the
+   requirement is `N x (mem + disk)`, not `mem + disk`. At 256 MiB + 256 MiB
+   that is ~13 GiB for 32 forks. Moving the VM root to a filesystem with room
+   and dropping to 192 MiB guests made N=32 fit.
+
+The second is worth stating in the paper's evaluation setup: fan-out density is
+bounded by the store, and a reader reproducing the experiment on a smaller disk
+will hit exactly this and blame the runtime.
+
 ## The treated arm works: forks are re-identified (2026-12-03)
 
 Paper A's last missing measurement. Three forks from one snapshot, signalled by

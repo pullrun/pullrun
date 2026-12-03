@@ -752,9 +752,24 @@ async fn restore_snapshot_inner(
     // cannot reuse it: spawn a fresh process per attempt. `clock_realtime` is
     // the one option known to be rejected by valid snapshots (those without a
     // kvm-clock realtime clock), hence the single documented fallback.
+    // The rejection is a property of the snapshot, not of this attempt, so
+    // remember it next to the state file: without that, every fork of a
+    // snapshot with no kvm-clock realtime state pays a doomed restart (~11 s
+    // per fork measured at N=32, which is what made the 32-fork run time out).
+    // Key the marker off the *persistent* snapshot directory. `state_path` points
+    // into a throwaway `.restore-<workload>` copy that is deleted after each
+    // restore, so a marker written there would never be seen again; the rootfs
+    // path is the snapshot's own file and survives.
+    let no_realtime_marker = rootfs_path
+        .parent()
+        .map(|d| d.join("no-realtime-clock"))
+        .unwrap_or_else(|| std::path::PathBuf::from("no-realtime-clock"));
+    let known_lacks_realtime = no_realtime_marker.exists();
+    let attempts: &[bool] = if known_lacks_realtime { &[false] } else { &[true, false] };
+
     let mut loaded: Option<(tokio::process::Child, u32)> = None;
     let mut load_error: Option<String> = None;
-    for attempt_clock_realtime in [true, false] {
+    for &attempt_clock_realtime in attempts {
         if api_socket.exists() {
             std::fs::remove_file(&api_socket).ok();
         }
@@ -848,6 +863,8 @@ async fn restore_snapshot_inner(
                 let retryable = attempt_clock_realtime && e.contains("clock_realtime");
                 if retryable {
                     info!(error = %e, "snapshot has no kvm-clock realtime state; reloading with the snapshot clock");
+                    // Record it so subsequent forks skip the doomed attempt.
+                    let _ = std::fs::write(&no_realtime_marker, b"1\n");
                 }
                 load_error = Some(e);
                 if !retryable {
