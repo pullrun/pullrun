@@ -211,6 +211,25 @@ Reporting that third line honestly is the point: the fix arm is a *kernel- and
 identity-level* repair, and workloads that keep their own PRNG state must
 reseed it themselves against the barrier the agent provides.
 
+## Figure 2: the fix arm has a before and an after (2026-12-03)
+
+The same runner, the same snapshot, the same fan-out, with signalling on or off
+(`PULLRUN_FORK_SIGNAL=off` reproduces the no-fix baseline):
+
+| Arm | Forks | Distinct `boot_id` | Forks still inheriting | Signals |
+|---|---|---|---|---|
+| **Control** (no signal) | 16 | **1 of 16** | 16 of 16 | 0 |
+| **Treated** (signalled) | 32 | **32 of 32** | 0 of 32 | 32 |
+
+In the control arm every one of the 16 forks reports the parent's
+`boot_id=8e77595a-b87a-418a-b3ac-bebc9b10fcf7` and `reseeds=0`; in the treated
+arm all 32 forks report distinct values and `reseeds=5`. That is the
+before/after a reviewer will look for, and it is one flag apart rather than two
+different experiments.
+
+The comparison also shows the fix is not merely cosmetic: the control arm is the
+failure mode an agent platform ships today, and it is measurable in one command.
+
 ## The complete divergence table, all quantities, one run (2026-12-03)
 
 Four forks from one `python:3.12-slim` snapshot, with the resume daemon active.

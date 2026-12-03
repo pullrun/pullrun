@@ -831,7 +831,12 @@ async fn restore_snapshot_inner(
                 // changes). Best-effort: a fork that misses the signal keeps the
                 // inherited identity, which is exactly what the control arm
                 // measures.
-                if is_fork {
+                // `PULLRUN_FORK_SIGNAL=off` produces the control arm: forks resume
+                // with the parent's inherited identity, which is what the
+                // no-fix baseline must measure.
+                let signalling_enabled =
+                    std::env::var("PULLRUN_FORK_SIGNAL").map(|v| v != "off").unwrap_or(true);
+                if is_fork && signalling_enabled {
                     // Signal through the tap: routing to the guest's duplicated
                     // IP does not work across the fork bridge (measured 100%
                     // packet loss), but a raw frame written into the tap is seen
