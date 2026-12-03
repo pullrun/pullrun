@@ -24,6 +24,8 @@ const RNDGETENTCNT: u64 = 0x8004_5200;
 
 extern "C" {
     fn ioctl(fd: i32, request: u64, ...) -> i32;
+    fn socket(domain: i32, ty: i32, protocol: i32) -> i32;
+    fn close(fd: i32) -> i32;
     fn mount(
         source: *const i8,
         target: *const i8,
@@ -237,12 +239,227 @@ fn udp_poll() -> (bool, bool) {
         }
     });
     let Some(sock) = sock else { return (false, false) };
-    let mut buf = [0u8; 64];
+    let mut buf = [0u8; 256];
     let mut hit = false;
-    while let Ok(_n) = sock.recv_from(&mut buf) {
+    while let Ok((n, _)) = sock.recv_from(&mut buf) {
         hit = true;
+        // The payload optionally carries the identity the host assigned this
+        // fork, e.g. "reseed mac=02:aa:bb:cc:dd:01,ip=10.42.7.3,prefix=16".
+        if let Ok(text) = std::str::from_utf8(&buf[..n]) {
+            if let Some(spec) = text.trim().strip_prefix("reseed ") {
+                NET_SPEC.lock().map(|mut g| *g = Some(spec.to_string())).ok();
+            }
+        }
     }
     (true, hit)
+}
+
+/// Identity carried by the most recent signal, consumed by the reseed path.
+fn net_spec() -> Option<String> {
+    NET_SPEC.lock().ok().and_then(|g| g.clone())
+}
+
+static NET_SPEC: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+// --- network identity re-identification -------------------------------------
+//
+// A snapshot carries the guest's MAC and IP in kernel state, and Firecracker's
+// `network_overrides` can only change the *host* side (the tap name), not the
+// guest's addresses. Under the current per-fork bridge that is harmless, but any
+// shared-bridge topology collides immediately, so a fork has to adopt the
+// identity the host assigned it.
+//
+// `ip` is not present in every image (python:3.12-slim has no iproute2), so the
+// addresses are set with ioctls instead of shelling out.
+
+const SIOCSIFHWADDR: u64 = 0x8924;
+const SIOCSIFADDR: u64 = 0x8916;
+const SIOCSIFNETMASK: u64 = 0x891c;
+const SIOCGIFFLAGS: u64 = 0x8913;
+const SIOCSIFFLAGS: u64 = 0x8914;
+const IFF_UP: i16 = 0x1;
+
+#[repr(C)]
+struct IfReq {
+    ifr_name: [u8; 16],
+    // Large enough for sockaddr (16) and for sockaddr_in (16); the pair of
+    // addresses and the flags all live in the same union on Linux.
+    ifr_data: [u8; 24],
+}
+
+#[repr(C)]
+struct SockAddr {
+    sa_family: u16,
+    sa_data: [u8; 14],
+}
+
+fn ifreq(ifname: &str) -> IfReq {
+    let mut r = IfReq {
+        ifr_name: [0; 16],
+        ifr_data: [0; 24],
+    };
+    for (i, b) in ifname.bytes().take(15).enumerate() {
+        r.ifr_name[i] = b;
+    }
+    r
+}
+
+fn ctl_socket() -> Result<i32, String> {
+    const AF_INET: i32 = 2;
+    const SOCK_DGRAM: i32 = 2;
+    let fd = unsafe { socket(AF_INET, SOCK_DGRAM, 0) };
+    if fd < 0 {
+        return Err(format!("ctl socket: {}", std::io::Error::last_os_error()));
+    }
+    Ok(fd)
+}
+
+/// Set the hardware address of an interface.
+fn set_mac(ifname: &str, mac: &str) -> Result<(), String> {
+    let bytes: Vec<u8> = mac
+        .split(':')
+        .map(|p| u8::from_str_radix(p, 16))
+        .collect::<Result<_, _>>()
+        .map_err(|_| format!("bad mac {mac}"))?;
+    if bytes.len() != 6 {
+        return Err(format!("bad mac {mac}"));
+    }
+    let mut r = ifreq(ifname);
+    let sa = SockAddr {
+        sa_family: 1, // ARPHRD_ETHER
+        sa_data: {
+            let mut d = [0u8; 14];
+            d[..6].copy_from_slice(&bytes);
+            d
+        },
+    };
+    // sockaddr (16 bytes) occupies the head of the data union.
+    let raw = unsafe { std::slice::from_raw_parts(&sa as *const SockAddr as *const u8, 16) };
+    r.ifr_data[..16].copy_from_slice(raw);
+
+    let fd = ctl_socket()?;
+    let rc = unsafe { ioctl(fd as i32, SIOCSIFHWADDR, &r as *const IfReq) };
+    let err = std::io::Error::last_os_error();
+    unsafe { close(fd) };
+    if rc != 0 {
+        return Err(format!("SIOCSIFHWADDR {ifname}: {err}"));
+    }
+    Ok(())
+}
+
+fn set_ipv4(ifname: &str, addr: &str, prefix: u8) -> Result<(), String> {
+    let ip: std::net::Ipv4Addr = addr.parse().map_err(|_| format!("bad ip {addr}"))?;
+    let netmask = u32::MAX
+        .checked_shl(32 - prefix as u32)
+        .unwrap_or(0)
+        .to_be_bytes();
+
+    for (cmd, octets, what) in [
+        (SIOCSIFADDR, ip.octets(), "SIOCSIFADDR"),
+        (SIOCSIFNETMASK, netmask, "SIOCSIFNETMASK"),
+    ] {
+        let mut r = ifreq(ifname);
+        let sa = SockAddr {
+            sa_family: 2, // AF_INET
+            sa_data: {
+                let mut d = [0u8; 14];
+                d[..2].copy_from_slice(&octets[..2]);
+                d[2..6].copy_from_slice(&octets[2..]);
+                d
+            },
+        };
+        let raw = unsafe { std::slice::from_raw_parts(&sa as *const SockAddr as *const u8, 16) };
+        r.ifr_data[..16].copy_from_slice(raw);
+
+        let fd = ctl_socket()?;
+        let rc = unsafe { ioctl(fd as i32, cmd, &r as *const IfReq) };
+        let err = std::io::Error::last_os_error();
+        unsafe { close(fd) };
+        if rc != 0 {
+            return Err(format!("{what} {ifname}: {err}"));
+        }
+    }
+    Ok(())
+}
+
+/// Bring an interface up, preserving its existing flags.
+fn link_up(ifname: &str) -> Result<(), String> {
+    let fd = ctl_socket()?;
+    let mut r = ifreq(ifname);
+    let rc = unsafe { ioctl(fd as i32, SIOCGIFFLAGS, &mut r as *mut IfReq) };
+    if rc != 0 {
+        let e = std::io::Error::last_os_error();
+        unsafe { close(fd) };
+        return Err(format!("SIOCGIFFLAGS {ifname}: {e}"));
+    }
+    // The flags are the first two bytes of the data union.
+    let mut flags = i16::from_ne_bytes([r.ifr_data[0], r.ifr_data[1]]);
+    flags |= IFF_UP;
+    let f = flags.to_ne_bytes();
+    r.ifr_data[0] = f[0];
+    r.ifr_data[1] = f[1];
+    let rc = unsafe { ioctl(fd as i32, SIOCSIFFLAGS, &r as *const IfReq) };
+    let e = std::io::Error::last_os_error();
+    unsafe { close(fd) };
+    if rc != 0 {
+        return Err(format!("SIOCSIFFLAGS {ifname}: {e}"));
+    }
+    Ok(())
+}
+
+/// Extract one `k=v` from the signal spec.
+fn spec_value(spec: &str, key: &str) -> Option<String> {
+    spec.split(',')
+        .filter_map(|kv| kv.split_once('='))
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| v.to_string())
+}
+
+/// Adopt the host-assigned network identity. `spec` is `mac=..,ip=..,prefix=..`.
+fn apply_network_identity(spec: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut mac = None;
+    let mut ip = None;
+    let mut prefix = 16u8;
+    for kv in spec.split(',') {
+        let mut it = kv.splitn(2, '=');
+        match (it.next(), it.next()) {
+            (Some("mac"), Some(v)) => mac = Some(v.to_string()),
+            (Some("ip"), Some(v)) => ip = Some(v.to_string()),
+            (Some("prefix"), Some(v)) => {
+                if let Ok(p) = v.parse() {
+                    prefix = p;
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(m) = mac {
+        match set_mac("eth0", &m) {
+            Ok(()) => out.push(format!("net_mac=ok value={m}")),
+            Err(e) => out.push(format!("net_mac=failed error={e}")),
+        }
+    }
+    if let Some(i) = ip {
+        match set_ipv4("eth0", &i, prefix).and_then(|_| link_up("eth0")) {
+            Ok(()) => out.push(format!("net_ip=ok value={i}/{prefix}")),
+            Err(e) => out.push(format!("net_ip=failed error={e}")),
+        }
+    }
+    out
+}
+
+/// Publish the network re-identification outcome alongside the daemon state.
+fn publish_net(report: &str) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/pullrun-net-identity")
+    {
+        use std::io::Write;
+        let _ = f.write_all(format!("{report}\n").as_bytes());
+        let _ = f.sync_all();
+    }
 }
 
 /// Publish daemon state where both the workload and the harness can read it.
@@ -252,7 +469,14 @@ fn udp_poll() -> (bool, bool) {
 /// daemon prints is invisible after the fact. A file the sampler echoes into
 /// its own synced log is observable.
 fn publish(state: &str) {
-    let _ = std::fs::write("/pullrun-daemon-state", format!("{state}\n"));
+    // fsync: the harness reads this file out of the guest's disk image on the
+    // host, and a write that is still only in the guest page cache is invisible
+    // there - which made the counters look frozen at the last synced value.
+    if let Ok(mut f) = std::fs::File::create("/pullrun-daemon-state") {
+        use std::io::Write;
+        let _ = f.write_all(format!("{state}\n").as_bytes());
+        let _ = f.sync_all();
+    }
 }
 
 /// Run the resume daemon. Returns only on error; normally it loops forever.
@@ -317,13 +541,15 @@ pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
         if datagram {
             hits += 1;
         }
-        if ticks % 10 == 0 {
-            publish(&format!(
-                "up udp_bound={_bound} ticks={ticks} hits={hits} reseeds={reseeds}"
-            ));
-        }
         let marker = std::path::Path::new(MARKER).exists();
         if !datagram && !marker && drift <= threshold_ns {
+            // Keep the state file fresh while idle, and never let it lag the
+            // counters once something has been seen.
+            if ticks % 10 == 0 || hits > 0 || reseeds > 0 {
+                publish(&format!(
+                    "up udp_bound={_bound} ticks={ticks} hits={hits} reseeds={reseeds}"
+                ));
+            }
             continue;
         }
 
@@ -348,14 +574,49 @@ pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
             Err(e) => println!("daemon=machine_id_failed error={e}"),
         }
 
-        // Record completion so a workload can gate on it, and so the harness can
-        // see the barrier opened rather than infer it from absence of errors.
-        publish(&format!(
-            "up udp_bound={_bound} ticks={ticks} hits={hits} reseeds={reseeds} last_trigger={trigger}"
-        ));
+        // Open the barrier FIRST, then adopt the network identity. Network
+        // reconfiguration is best-effort and can block (it drives ioctls on a
+        // live interface); the barrier must never be held hostage by a nicety.
+        // This ordering was forced by measurement: applying the identity before
+        // publishing left the daemon stuck inside the ioctl path, so the state
+        // file froze mid-run even though the MAC had already changed.
         std::fs::create_dir_all("/run").ok();
         let _ = std::fs::write("/run/pullrun-reseeds", format!("{reseeds}\n"));
         let _ = std::fs::write("/run/pullrun-identified", format!("{reseeds}\n"));
+        publish(&format!(
+            "up udp_bound={_bound} ticks={ticks} hits={hits} reseeds={reseeds} last_trigger={trigger}"
+        ));
         println!("daemon=barrier_open reseeds={reseeds}");
+
+        if let Some(spec) = net_spec() {
+            std::thread::spawn(move || {
+                // MAC first: it is the one a shared-bridge topology needs most,
+                // and it is independent of address configuration.
+                if let Some(m) = spec_value(&spec, "mac") {
+                    let r = match set_mac("eth0", &m) {
+                        Ok(()) => format!("net_mac=ok value={m}"),
+                        Err(e) => format!("net_mac=failed error={e}"),
+                    };
+                    println!("daemon={r}");
+                    publish_net(&r);
+                }
+                if let Some(i) = spec_value(&spec, "ip") {
+                    let prefix = spec_value(&spec, "prefix")
+                        .and_then(|p| p.parse().ok())
+                        .unwrap_or(16u8);
+                    let r = match set_ipv4("eth0", &i, prefix) {
+                        Ok(()) => match link_up("eth0") {
+                            Ok(()) => format!("net_ip=ok value={i}/{prefix}"),
+                            Err(e) => format!("net_ip=link_failed error={e}"),
+                        },
+                        Err(e) => format!("net_ip=failed error={e}"),
+                    };
+                    println!("daemon={r}");
+                    publish_net(&r);
+                }
+            });
+        }
     }
+    // Unreachable in practice (the loop only exits on error), but keeps the
+    // publish-on-the-way-out contract explicit for a future supervisor mode.
 }

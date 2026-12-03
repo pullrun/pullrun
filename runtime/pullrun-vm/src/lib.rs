@@ -429,7 +429,9 @@ impl FirecrackerExecutor {
 /// The frame is a bare IPv4/UDP datagram carrying `reseed` to port 9999 on the
 /// guest's own address, with the guest's MAC as the destination and a made-up
 /// source MAC (the guest has no reason to reply).
-fn signal_fork_reseed(tap: &str, guest_mac: &str) -> Result<(), String> {
+fn signal_fork_reseed(tap: &str, guest_mac: &str, workload_id: &str) -> Result<(), String> {
+    let payload_vec = reseed_payload(workload_id);
+    let payload: &[u8] = &payload_vec;
     const SIGNAL_PORT: u16 = 9999;
     const GUEST_IP: [u8; 4] = [10, 42, 0, 2];
     const HOST_IP: [u8; 4] = [10, 42, 249, 1];
@@ -444,7 +446,9 @@ fn signal_fork_reseed(tap: &str, guest_mac: &str) -> Result<(), String> {
     frame.extend_from_slice(&0x0800u16.to_be_bytes());
 
     // IPv4 header (no options), checksum computed below.
-    let payload = b"reseed";
+    // The payload carries the identity this fork must adopt. Derived from the
+    // workload id so it is stable for the life of the fork and does not collide
+    // across forks: a locally-administered MAC (02:...) and a /16 host address.
     let udp_len = (8 + payload.len()) as u16;
     let total_len = 20u16 + udp_len;
     let mut ip = Vec::with_capacity(20);
@@ -526,6 +530,37 @@ fn signal_fork_reseed(tap: &str, guest_mac: &str) -> Result<(), String> {
         Some(e) => Err(format!("send frame to {tap}: {e}")),
         None => Ok(()),
     }
+}
+
+/// Build the identity the host assigns a fork, derived from its workload id.
+///
+/// Locally administered MAC (the 02 bit) so it cannot collide with a real
+/// vendor address, and a host address inside the shared 10.42.0.0/16. Both are
+/// stable per fork, which is what a shared-bridge topology needs.
+fn reseed_payload(workload_id: &str) -> Vec<u8> {
+    let digest = {
+        // Small FNV-1a: no dependency, and stability across processes matters
+        // more than cryptographic quality here (the id is already random).
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in workload_id.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    };
+    let mac = format!(
+        "02:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}",
+        (digest >> 32) as u8,
+        (digest >> 24) as u8,
+        (digest >> 16) as u8,
+        (digest >> 8) as u8,
+        digest as u8
+    );
+    // .2-.254 in two /24s keeps the gateway (.1) and broadcast free.
+    let third = 10 + ((digest >> 12) % 40) as u8;
+    let fourth = 2 + ((digest >> 4) % 250) as u8;
+    let ip = format!("10.42.{third}.{fourth}");
+    format!("reseed mac={mac},ip={ip},prefix=16").into_bytes()
 }
 
 fn parse_mac(s: &str) -> Option<[u8; 6]> {
@@ -847,7 +882,7 @@ async fn restore_snapshot_inner(
                         .as_ref()
                         .map(|n| n.guest_mac.clone())
                         .unwrap_or_default();
-                    match signal_fork_reseed(&tap, &mac) {
+                    match signal_fork_reseed(&tap, &mac, &id) {
                         Ok(()) => tracing::info!(
                             tap = %tap,
                             "signalled fork for re-identification"

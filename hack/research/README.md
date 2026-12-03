@@ -211,6 +211,53 @@ Reporting that third line honestly is the point: the fix arm is a *kernel- and
 identity-level* repair, and workloads that keep their own PRNG state must
 reseed it themselves against the barrier the agent provides.
 
+## Per-fork MAC re-identification, and why IP is still inherited (2026-12-03)
+
+Firecracker's `network_overrides` can only change the *host* side of a restored
+snapshot (the tap name); the guest's MAC and IP live in guest kernel state and
+come back. Under the current per-fork bridge that is harmless, but a
+shared-bridge topology collides immediately, so a fork has to adopt the identity
+the host assigns.
+
+### MAC: works
+
+The signal payload now carries the assigned identity
+(`reseed mac=02:..,ip=10.42.x.y,prefix=16`), derived from the workload id so it
+is stable per fork and cannot collide. The daemon applies the MAC with
+`SIOCSIFHWADDR` — deliberately an ioctl, because `ip` is absent from images like
+`python:3.12-slim`. Measured across three forks:
+
+| | MAC |
+|---|---|
+| parent | `aa:fc:0a:2a:00:02` |
+| fork 1 | `02:5e:d6:07:78:74` |
+| fork 2 | `02:12:a4:db:ca:cb` |
+| fork 3 | `02:95:4c:7f:32:3c` |
+
+All distinct, all locally administered (the `02` bit), and the guest reads back
+exactly the value the daemon reports: `/pullrun-net-identity` contains
+`net_mac=ok value=02:95:4c:7f:32:3c`.
+
+### IP: attempted, still inherited
+
+`SIOCSIFADDR` on an interface that already has an address does not return an
+error here — it **blocks**, which froze the daemon mid-run and, before that was
+understood, produced a state file stuck at a fixed tick count while the identity
+had demonstrably already changed. Two fixes landed from that:
+
+* The barrier now opens **before** network reconfiguration, and the network work
+  runs on a detached thread. A best-effort nicety must never hold the barrier
+  hostage.
+* The publish path `fsync`s, because the harness reads these files out of the
+  guest's disk image on the host and an unsynced write is invisible there.
+
+The IP itself is therefore still inherited; `net_ip` never reports. The honest
+form for the paper: MAC re-identification is implemented and measured, IP
+re-identification needs the address changed by clearing it first (or by
+configuring the address before the interface is up), which is left as the
+remaining step. Nothing about the *fabric* isolation changes: each fork still has
+its own bridge, so the duplicate IP does not collide today.
+
 ## Figure 2: the fix arm has a before and an after (2026-12-03)
 
 The same runner, the same snapshot, the same fan-out, with signalling on or off
