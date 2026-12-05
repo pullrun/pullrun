@@ -538,6 +538,13 @@ fn signal_fork_reseed(tap: &str, guest_mac: &str, workload_id: &str) -> Result<(
 /// vendor address, and a host address inside the shared 10.42.0.0/16. Both are
 /// stable per fork, which is what a shared-bridge topology needs.
 fn reseed_payload(workload_id: &str) -> Vec<u8> {
+    // Sham arm: same frame, same delivery, no re-identification.
+    if std::env::var("PULLRUN_FORK_SIGNAL")
+        .map(|v| v == "sham")
+        .unwrap_or(false)
+    {
+        return b"reseed noop".to_vec();
+    }
     let digest = {
         // Small FNV-1a: no dependency, and stability across processes matters
         // more than cryptographic quality here (the id is already random).

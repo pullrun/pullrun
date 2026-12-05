@@ -392,6 +392,32 @@ working guest→host path in the test environment — most likely the parent is
 attached to a different bridge than the one being probed, which is a test-setup
 question rather than a shared-bridge defect.
 
+## Three arms on ONE snapshot (2026-12-05)
+
+The experiment the review asked for: one memory snapshot, three arms, equal-N
+where it matters, so "before and after" rests on the same recorded state.
+
+| Arm | Forks | Distinct `boot_id` | MACs | `reseeds` |
+|---|---|---|---|---|
+| control — no frame sent | 12 | **1** (all `2b8649a2-56d0-43ae-ab1e-9521757a82e3`) | all `aa:fc:0a:2a:00:02` (inherited) | 0 |
+| sham — frame delivered, agent no-ops | 8 | **1** (same value) | all inherited | 0 |
+| treated — frame delivered, agent acts | 8 | **8 distinct** (`30b833b3…`, `aac95d7d…`, `ef81e8d4…`, `814c42f1…`, `04042566…`, `4d83b034…`, `adc4ae70…`, `4c7b60b4…`) | 8 distinct `02:*` | 1 |
+
+Snapshot `snap-18ee684ed14cb2791`, 256 MiB guest, 320 MiB rootfs, memory
+fidelity (verified from `meta.json`: `mem_path`, `paged_mem: true`,
+`mem_bytes: 268435456`).
+
+The sham arm is the one that closes the reviewer's confound: delivering the frame
+does **not** re-identify a fork. In the sham arm the agent sees the datagram and
+deliberately does nothing, and all eight forks keep the parent's `boot_id` and MAC.
+So the effect is the agent's re-identification, not the traffic.
+
+Note the observed assembly of the effect: in the treated arm `boot_id` and MAC
+change together, which is what the agent does (bind-mount over the read-only
+procfs entry, `SIOCSIFHWADDR`). It is *not* evidence of a CRNG reseed — see the
+`RNDRESEEDCRNG` note, which is issued but does not change the observable kernel
+stream because `_extract_crng` already mixes a fresh RDRAND value per extraction.
+
 ## Correction: the userspace probes were tautologies (2026-12-03)
 
 A review caught that the two "userspace regime" rows measured nothing about

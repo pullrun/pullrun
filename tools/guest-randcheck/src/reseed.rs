@@ -696,6 +696,18 @@ pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
             continue;
         }
 
+        // Sham control: the host delivered the signal and this agent saw it, but
+        // performs no re-identification. Isolates "the fork received traffic"
+        // from "the fork was re-identified".
+        let noop = net_spec().map(|s| s.contains("noop")).unwrap_or(false);
+        if noop {
+            hits += 1;
+            publish(&format!(
+                "up udp_bound={_bound} ticks={ticks} hits={hits} reseeds={reseeds} last_trigger=sham_noop"
+            ));
+            continue;
+        }
+
         reseeds += 1;
         let trigger = if datagram {
             "datagram"
