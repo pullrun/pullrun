@@ -450,6 +450,20 @@ and it does **not** rescue routed delivery to a fork: with a verified distinct f
 IP and a working stack, routed ping is still total loss and the guest rx counter
 does not move. The routed-delivery negative is topology, not virtio.
 
+## Userspace boundary, measured on 5.10 in both arms (2026-12-05)
+
+The arms campaigns never sampled userspace state, so "identical in every arm" was
+carried over from 4.14. Measured on 5.10 with the PRNG sampler live, 3 forks per
+arm:
+
+| Arm | `boot_id` identical | MT identical | DRBG identical |
+|---|---|---|---|
+| control | 31/31 = 100% | 31/31 = 100% | 31/31 = 100% |
+| treated | 4/31 = 13% | 31/31 = 100% | 31/31 = 100% |
+
+The agent rotates kernel identity (100% -> 13%) and touches userspace not at all.
+Raw dumps: `hack/research/evidence/ub510`.
+
 ## Routed delivery now works — the negative result was a topology bug (2026-12-05)
 
 For most of this work we reported that routed delivery to a fork fails: `ping`
