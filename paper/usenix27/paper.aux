@@ -1,0 +1,76 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand*\HyPL@Entry[1]{}
+\citation{firecracker_random}
+\citation{ristenpart2010,everspaugh2014}
+\HyPL@Entry{0<</S/D>>}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}Motivation}{1}{subsection.1.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {1.2}Contributions}{1}{subsection.1.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Background}{2}{section.2}\protected@file@percent }
+\newlabel{sec:background}{{2}{2}{Background}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}MicroVM snapshots}{2}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}The Linux CRNG}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Threat model}{2}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Method}{2}{section.4}\protected@file@percent }
+\newlabel{sec:method}{{4}{2}{Method}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Platform}{2}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Three arms}{2}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}In-guest agent}{2}{subsection.4.3}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces One snapshot, three arms. Control and sham both collapse to the parent's \texttt  {boot\_id}; only the acting agent produces distinct identities.}}{2}{table.1}\protected@file@percent }
+\newlabel{tab:arms}{{1}{2}{One snapshot, three arms. Control and sham both collapse to the parent's \texttt {boot\_id}; only the acting agent produces distinct identities}{table.1}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Control arm, matched generation 30. Both userspace generators agree in all four forks because the stream position was inherited; the kernel \texttt  {uuid} diverged (4/4 distinct, not shown).}}{2}{table.2}\protected@file@percent }
+\newlabel{tab:userspace}{{2}{2}{Control arm, matched generation 30. Both userspace generators agree in all four forks because the stream position was inherited; the kernel \texttt {uuid} diverged (4/4 distinct, not shown)}{table.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Results: identity}{2}{section.5}\protected@file@percent }
+\newlabel{sec:arms}{{5}{2}{Results: identity}{section.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Results: userspace randomness}{2}{section.6}\protected@file@percent }
+\newlabel{sec:userspace}{{6}{2}{Results: userspace randomness}{section.6}{}}
+\@writefile{toc}{\contentsline {paragraph}{A measurement trap.}{2}{section*.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Correct instrumentation.}{2}{section*.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces What changes between arms and what does not. The two userspace rows are identical in every arm: no mechanism in the treated arm reaches them.}}{3}{table.3}\protected@file@percent }
+\newlabel{tab:regimes}{{3}{3}{What changes between arms and what does not. The two userspace rows are identical in every arm: no mechanism in the treated arm reaches them}{table.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{Consequence.}{3}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Agreement across generations, not just at one point}{3}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Negative results: how a guest could learn it was cloned}{3}{section.7}\protected@file@percent }
+\newlabel{sec:negative}{{7}{3}{Negative results: how a guest could learn it was cloned}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Clocks do not move}{3}{subsection.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}The dentry cache is restored too}{3}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Why the three failures matter together}{3}{subsection.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}Routed delivery fails; a tapped frame works}{3}{subsection.7.4}\protected@file@percent }
+\citation{ristenpart2010}
+\citation{everspaugh2014}
+\citation{brooker2021}
+\citation{deltabox2026}
+\citation{readie2026}
+\citation{safe_to_resume2026}
+\@writefile{toc}{\contentsline {section}{\numberline {8}The standard remedy is incomplete on 4.14.y}{4}{section.8}\protected@file@percent }
+\newlabel{sec:reseed}{{8}{4}{The standard remedy is incomplete on 4.14.y}{section.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {9}Discussion: what a platform can promise}{4}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Limitations}{4}{section.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {11}Reproduction and artifact}{4}{section.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {12}Related work}{4}{section.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {13}Conclusion}{4}{section.13}\protected@file@percent }
+\bibstyle{plain}
+\bibdata{refs}
+\bibcite{safe_to_resume2026}{1}
+\bibcite{brooker2021}{2}
+\bibcite{deltabox2026}{3}
+\bibcite{everspaugh2014}{4}
+\bibcite{firecracker_random}{5}
+\bibcite{readie2026}{6}
+\bibcite{ristenpart2010}{7}
+\gdef \@abspage@last{5}

@@ -1,0 +1,7 @@
+% Stub: breakurl hooks a pdfTeX primitive (\pdfpageattr via headerps@out) that
+% XeTeX does not provide, which is what Tectonic runs. It only affects line
+% breaking of long URLs in the bibliography; \url still comes from hyperref/url.
+\ProvidesPackage{breakurl}
+\DeclareOption*{\relax}
+\ProcessOptions\relax
+\endinput

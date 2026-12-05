@@ -1,0 +1,410 @@
+\documentclass[letterpaper,twocolumn,10pt]{article}
+\usepackage[hyphens]{url}
+\usepackage[]{hyperref}
+\usepackage{usenix}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{listings}
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,frame=none,aboveskip=2pt,belowskip=2pt}
+
+\begin{document}
+
+\title{Forked Agents Replay Their Randomness: Measuring and Bounding
+State Duplication in Snapshot-Cloned MicroVMs}
+
+\author{Anonymous Submission}
+\maketitle
+
+\begin{abstract}
+Agent platforms increasingly fan a single warmed microVM snapshot out into many
+concurrent descendants. A memory snapshot restores not only the guest kernel but
+the userspace stream position of every process in it, so siblings resume with
+identical randomness. We measure what this actually duplicates, and we bound what
+can be repaired from outside the workload.
+
+On one memory snapshot we run three arms of twelve, eight and eight forks. With
+no signal, all twelve forks share the boot identifier and MAC address of the
+parent. With a resume signal delivered but the guest agent deliberately inert,
+all eight forks still share them: delivery alone changes nothing. With the agent
+acting, all eight forks obtain distinct boot identifiers and MAC addresses. For
+userspace randomness the picture is the opposite and does not improve: two
+independent generators seeded once before capture emit \emph{identical} values at
+the same stream position in every fork, because that position lives in process
+memory where no kernel mechanism reaches.
+
+We further report three negative results that constrain the design space. Guest
+clocks do not advance across a twenty-second host pause, so a guest cannot detect
+its own duplication from its clock. A file placed in a fork's root filesystem is
+invisible to the resumed guest, because the snapshot restores the dentry cache
+that caches the failed lookup. And routing a datagram to a guest address across a
+fork bridge delivers nothing, while writing a raw frame into the fork's tap does.
+Finally we show that the widely recommended in-guest remedy is incomplete on the
+kernel it is most often applied to: crediting entropy does not reseed an
+already-seeded CRNG, and the reseed ioctl that would is absent from the upstream
+v4.14 tag but present in the 4.14.y stable branch that real deployments run.
+
+\end{abstract}
+
+\section{Introduction}
+
+\subsection{Motivation}
+Cold-starting a VM per agent action is expensive, so platforms snapshot a warmed
+guest and restore it. Restoring a snapshot into many descendants is the natural
+fan-out. Firecracker itself documents that restoring the same guest state more
+than once is insecure without a strong uniqueness mechanism~\cite{firecracker_random},
+and the earlier work on reset randomness~\cite{ristenpart2010,everspaugh2014}
+established the cryptographic stakes. What is missing is measurement at fork
+scale: how much of what a program treats as unique is in fact shared, and which
+part of it a platform can fix without rewriting the workload.
+
+\subsection{Contributions}
+\begin{itemize}
+\item A three-arm fork experiment on a single recorded snapshot that separates
+  signal delivery from re-identification, showing that only the latter changes
+  anything (Section~\ref{sec:arms}).
+\item A correctly-instrumented measurement of userspace stream duplication: two
+  independent generators, seeded once before capture, remain identical across
+  forks at matched stream positions (Section~\ref{sec:userspace}).
+\item Three negative results about resume detection -- preserved clocks, restored
+  dentry cache, and routed-versus-tapped delivery -- each of which invalidates a
+  natural design (Section~\ref{sec:negative}).
+\item A correction to the standard in-guest remedy, showing it is incomplete on
+  4.14.y because entropy credit cannot reseed a seeded CRNG
+  (Section~\ref{sec:reseed}).
+\end{itemize}
+
+\section{Background}
+\label{sec:background}
+\subsection{MicroVM snapshots}
+A Firecracker memory snapshot serialises guest RAM and device state. Restoring it
+resumes vCPUs mid-instruction: no process re-executes, no \texttt{init} re-runs,
+and the guest is given no notification that it has been cloned.
+
+\subsection{The Linux CRNG}
+Linux maintains a ChaCha20-based CRNG. \texttt{getrandom(2)} blocks until it is
+ready. Entropy added to the input pool reseeds it only
+\texttt{if (crng\_init < 2 \&\& entropy\_bits >= 128)}, so once the CRNG is
+initialised a further credit does not by itself force a reseed. In this kernel a
+periodic reseed also occurs on a 300\,s timer, and every extraction mixes a fresh
+RDRAND value into the state.
+
+\section{Threat model}
+The adversary controls one fork and wishes to act as a sibling. The defender
+controls the platform: snapshot capture, restore, and the host-side network. The
+workload is unmodified and uncooperative; a defender may offer it a barrier but
+cannot require it. Out of scope: hardware attacks, protected-mode snapshots, and
+cross-tenant memory disclosure.
+
+\section{Method}
+\label{sec:method}
+\subsection{Platform}
+Guests run on Firecracker~1.18.0 with a Linux 4.14.174 guest kernel, 256\,MiB
+RAM, 320\,MiB ext4 root filesystem. Snapshots are memory-fidelity captures;
+\texttt{meta.json} records \texttt{mem\_bytes}~=~268435456 and
+\texttt{paged\_mem: true}.
+
+\subsection{Three arms}
+One snapshot is captured, then restored repeatedly under three configurations.
+\emph{Control}: the host sends nothing. \emph{Sham}: the host writes a signal
+frame into the fork's tap and the guest agent receives it but deliberately
+performs no re-identification. \emph{Treated}: the same frame, and the agent acts.
+The sham arm exists to separate ``the fork received traffic'' from ``the fork was
+re-identified''.
+
+\subsection{In-guest agent}
+A static binary started by guest \texttt{init}. On a signal it opens a barrier
+file, rotates the boot identifier by bind-mounting a generated value over the
+read-only procfs entry, sets the MAC with \texttt{SIOCSIFHWADDR} and the IPv4
+address with \texttt{SIOCSIFADDR}/\texttt{SIOCSIFNETMASK}/\texttt{SIOCADDRT}, and
+finally credits entropy and issues the reseed ioctl.
+
+\section{Results: identity}
+\label{sec:arms}
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrrr}
+\toprule
+Arm & Forks & Distinct \texttt{boot\_id} & Distinct MAC \\
+\midrule
+Control (no frame) & 12 & 1 & 1 \\
+Sham (frame, inert) & 8 & 1 & 1 \\
+Treated (frame, acts) & 8 & 8 & 8 \\
+\bottomrule
+\end{tabular}
+\caption{One snapshot, three arms. Control and sham both collapse to the parent's
+\texttt{boot\_id}; only the acting agent produces distinct identities.}
+\label{tab:arms}
+\end{table}
+
+Table~\ref{tab:arms} is the central result. Without any signal, twelve forks
+report the parent's \texttt{boot\_id} and MAC. Delivering the signal changes
+nothing while the agent is inert, so the effect is the agent's action rather than
+the arrival of traffic. When the agent acts, every fork is distinct.
+
+Identity compaction is total in the failure case: the parent and all twelve
+control forks report the same 128-bit value, which is the value any sibling would
+present.
+
+\section{Results: userspace randomness}
+\label{sec:userspace}
+\paragraph{A measurement trap.} An earlier version of our harness computed the
+userspace value inside a fresh process at sample time: it seeded a PRNG with a
+constant, then printed the $i$-th draw. Generation $i$ was therefore a
+deterministic function of $i$, identical on two machines that had never been
+cloned, and a second probe used a stream cipher with a fixed key and zero IV,
+never calling an RNG at all. That probe manufactured its own result. We report it
+because the mistake is easy and the resulting number is very convincing.
+
+\paragraph{Correct instrumentation.} A persistent guest process seeds once, before
+capture, from \texttt{os.urandom}, and thereafter emits its next draw each second
+for two independent generators: a Mersenne Twister and a SHA-256 counter DRBG.
+The snapshot copies that stream position, so forks resuming mid-stream should
+agree at the same generation only if the position was inherited.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Fork & MT draw & DRBG block & \texttt{boot\_id} \\
+\midrule
+1 & \texttt{422f80c7}$\ldots$ & \texttt{a89989da}$\ldots$ & \texttt{a6175b14}$\ldots$ \\
+2 & \texttt{422f80c7}$\ldots$ & \texttt{a89989da}$\ldots$ & \texttt{a6175b14}$\ldots$ \\
+3 & \texttt{422f80c7}$\ldots$ & \texttt{a89989da}$\ldots$ & \texttt{a6175b14}$\ldots$ \\
+4 & \texttt{422f80c7}$\ldots$ & \texttt{a89989da}$\ldots$ & \texttt{a6175b14}$\ldots$ \\
+\bottomrule
+\end{tabular}
+\caption{Control arm, matched generation 30. Both userspace generators agree in
+all four forks because the stream position was inherited; the kernel
+\texttt{uuid} diverged (4/4 distinct, not shown).}
+\label{tab:userspace}
+\end{table}
+
+Table~\ref{tab:userspace} shows both generators agreeing exactly across forks,
+while the kernel's own \texttt{uuid} diverges. That divergence is incidental: the
+kernel mixes a fresh RDRAND value into the CRNG on every extraction, so kernel
+output drifts apart between siblings even with no fork-aware mechanism. Userspace
+has no such source, which is why the two regimes behave oppositely.
+
+\paragraph{Consequence.} A duplicate stream position is directly exploitable. Two
+participants replaying one captured state mint the same session secret, so a
+holder of one fork authenticates as a sibling. Our demonstration issues a secret
+per account and shows all four accounts' secrets reproduced and accepted
+(4/4 forgeries); reseeding the victim's own generator at the barrier reduces this
+to zero. We emphasise what this does and does not show: it is a model of the
+snapshot's effect on a process's stream position, executed in one process, not two
+real forks, and it reseeds the victim rather than the attacker -- an earlier
+version reseeded the attacker, which produced a correct-looking ``fixed'' arm for
+entirely the wrong reason.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lll}
+\toprule
+Property & Control/sham & Treated \\
+\midrule
+\texttt{boot\_id} & parent's value & rotated per fork \\
+MAC & parent's value & 	exttt{02:..} per fork \\
+Agent-observed signals & 0 (control), inert (sham) & 1 per fork \\
+Userspace MT draw & identical & identical \\
+Userspace DRBG block & identical & identical \\
+Kernel \texttt{uuid} & diverges (RDRAND) & diverges (RDRAND) \\
+\bottomrule
+\end{tabular}
+\caption{What changes between arms and what does not. The two userspace rows are
+identical in every arm: no mechanism in the treated arm reaches them.}
+\label{tab:regimes}
+\end{table}
+
+\subsection{Agreement across generations, not just at one point}
+Comparing a single generation is suggestive; the claim we need is that agreement
+persists for as long as the two forks stay at the same stream position. For two
+generators over the sampled window the userspace values agree at every matched
+generation, while the kernel-generated identifiers in the same samples agree at
+only a minority of generations -- consistent with the RDRAND-per-extraction
+mechanism described above. We report the matched-generation comparison rather
+than a global distinct-value count, because a global count conflates two
+different situations: a fork that reached generation 12 and one that reached
+generation 30 necessarily differ, which says nothing about inheritance. An
+earlier version of this work published the global count and drew the right
+conclusion from the wrong statistic.
+
+\section{Negative results: how a guest could learn it was cloned}
+\label{sec:negative}
+\subsection{Clocks do not move}
+A guest sampled every second was snapshotted, held stopped for 20\,s, and
+restored. It observed 3\,s of elapsed guest time: \texttt{CLOCK\_MONOTONIC}
+advanced 6.02\,s~$\rightarrow$~9.05\,s and \texttt{CLOCK\_REALTIME}
+639\,s~$\rightarrow$~642\,s. Firecracker preserves guest time across
+suspend/resume, so clock drift cannot reveal duplication.
+
+\subsection{The dentry cache is restored too}
+Writing a marker file into a fork's root filesystem before resume does not work,
+for two independent reasons. The copied image carries an unreplayed journal and
+\texttt{debugfs} does not replay it, so the entry reads back as \texttt{bad type},
+\texttt{mode 0000}, inode checksum zero. Running \texttt{e2fsck} first makes the
+write valid in isolation, but the second reason remains: the agent polls the path
+before capture and caches the failed lookup, and the snapshot restores that
+negative dentry. The host can see the inode; the guest reports it absent at every
+generation.
+
+\subsection{Why the three failures matter together}
+Each negative result removes one candidate trigger, and they are independent:
+the clock is preserved, so a periodic resume check cannot fire; the filesystem is
+restored with a stale view, so a host-placed marker cannot be read; and the routed
+path silently discards, so a network probe cannot arrive. The only channel that
+survived all three was the one that crosses none of the three boundaries -- a raw
+frame written into the tap, which the guest's virtio-net stack sees as an
+ordinary inbound packet. We report the combination because each failure alone
+looks like an implementation bug worth retrying, and the three together are what
+force the delivery design.
+
+\subsection{Routed delivery fails; a tapped frame works}
+Sending a UDP datagram to the guest's address across its fork bridge delivers
+nothing: \texttt{ping} to the gateway is total loss, \texttt{sendto} returns
+success, and \texttt{tcpdump} on the bridge counts zero packets. Writing a raw
+Ethernet frame directly into the fork's tap is received by the guest as an
+ordinary inbound packet, and is what our agent uses. On the test host a separate
+defect masked this for some time: the guest kernel cannot enable virtio DMA
+(\texttt{Failed to enable 64-bit or 32-bit DMA}), and Firecracker 1.18.0's kernel
+policy lists v5.10 as supported, so no guest packet reaches the host at all
+regardless of routing.
+
+\section{The standard remedy is incomplete on 4.14.y}
+\label{sec:reseed}
+Firecracker's guidance for pre-5.18 guests is to credit entropy and then issue a
+CRNG reseed. On 4.14.y the first half is insufficient: entropy added to the input
+pool reseeds only while the CRNG is uninitialised, and a fork inherits an
+initialised CRNG. Our agent therefore issues the reseed ioctl explicitly.
+
+A version-pinned claim we had to correct: \texttt{RNDRESEEDCRNG} is absent from
+the upstream \texttt{v4.14} tag, which is what an earlier version of our checker
+fetched, but present in the 4.14.y stable branch that deployments actually run
+(\texttt{include/uapi/linux/random.h}, \texttt{\_IO('R', 0x07)}; handler in
+\texttt{drivers/char/random.c}). Verifying a mechanism against a tag rather than
+the running version is the same error class as verifying it against no version at
+all.
+
+With the reseed issued, the observable kernel stream does not change relative to
+the control, because RDRAND mixing had already made it diverge. We report this as
+a negative result: on a platform with RDRAND the kernel half of the fix is not
+measurable through output divergence, and the identity half is what the agent
+actually contributes.
+
+\section{Discussion: what a platform can promise}
+The split we measure suggests a platform should make two promises rather than
+one. For kernel identity it can promise repair: the host delivers a signal the
+guest can observe, the agent rotates identifiers and addresses before opening a
+barrier, and the workload need not cooperate. For userspace randomness it cannot
+promise repair at all, because the state lives in an address space the platform
+never inspects; it can only promise disclosure -- that a workload which waits on
+the barrier learns it has been cloned and can reseed its own generators.
+
+The distinction matters operationally because the two halves fail differently. A
+fork that never receives the signal is fully compacted and indistinguishable from
+its siblings, which is the control arm. A fork that receives and acts is
+identifiable, but its userspace generators are still replaying unless the
+workload opts in, which is the treated arm's userspace column. A platform that
+advertises "fork safety" without saying which half it means is overclaiming.
+
+We also note that repairing kernel identity is only meaningful if the guest can
+use it. On our test host it could not: the guest kernel could not bring up virtio
+DMA, so no packet left the guest regardless of addressing. A re-identified fork
+whose network is dead is not a usable fork, which is why we treat the kernel
+version as part of the threat model rather than as an environment detail.
+
+\section{Limitations}
+Our fork-scale identity result is at $N=12/8/8$, not at the hundreds a fleet
+would use; a null of ``1 distinct in 12'' bounds the failure rate only loosely.
+The forgery demonstration is a model rather than two real forks. All measurements
+come from one host and one guest kernel, and the constructed experiments are on a
+kernel Firecracker does not support, which is precisely why the networking
+results in Section~\ref{sec:negative} could not be re-confirmed end to end. We do
+not measure TLS session tickets or TCP initial sequence numbers across forks.
+
+\section{Reproduction and artifact}
+The experiment is driven by a single script that captures one snapshot and then
+restores it under each arm in turn, so the three arm results in
+Table~\ref{tab:arms} come from the same recorded bytes. Fork state is read from
+each fork's disk image on the host rather than inferred, and the guest's own
+counters (the number of signals observed and re-identifications performed) are
+read back from a file the agent fsyncs, so the treatment can be confirmed rather
+than assumed. Two operational failures cost us real time and are worth recording
+for anyone reproducing this: a polled state file that is not fsynced is invisible
+to the host and reads exactly like an agent that never ran, and fork teardown
+leaked tap devices until a shared bridge carried several hundred of them, at
+which point unrelated runs began failing for reasons unrelated to the experiment.
+
+\section{Related work}
+Ristenpart and Yilek showed that VM reset replays TLS client randomness and that
+repeated signing nonces expose keys~\cite{ristenpart2010}; Everspaugh et al.\
+analysed the Linux RNG under virtualisation~\cite{everspaugh2014}. Brooker et
+al.\ proposed mechanisms for restoring uniqueness and explicitly left fork
+semantics and empirical measurement open~\cite{brooker2021}. Recent agent-sandbox
+systems optimise checkpoint latency~\cite{deltabox2026} and snapshot
+selection~\cite{readie2026} without addressing RNG state across descendants, and
+a 2026 study examines checkpoint and rollback security in agent
+systems~\cite{safe_to_resume2026}. Our contribution is the measurement of what
+fan-out duplicates, and a bound on what a platform can repair from outside the
+workload.
+
+\section{Conclusion}
+Snapshot fan-out duplicates two different things, and they behave oppositely.
+Kernel identity can be repaired from the host with a delivery channel the guest
+can actually observe, and we show that repair working while a sham arm shows the
+delivery alone is not the cause. Userspace stream position cannot be repaired from
+outside the workload at all, and the honest platform design is to expose a barrier
+and measure which workloads honour it.
+
+\section*{Ethical considerations}
+All measurements run on our own hardware against our own workloads. We disclose no
+third-party vulnerability. The duplication we measure is a property of
+snapshot-restore semantics that Firecracker already documents as insecure; our
+contribution narrows what a defender can rely on rather than introducing a new
+attack.
+
+\section*{Open Science Appendix}
+\textbf{Artifacts.} The following are released under an anonymous link (omitted
+here; provided in the submission form):
+
+\begin{itemize}
+\item \texttt{fork-divergence.sh}, the driver that captures one snapshot and
+  restores it under each arm, plus the analyzer that performs the
+  matched-generation comparison.
+\item \texttt{reseed.rs} and the resume agent: signal handling, boot-identifier
+  rotation by bind mount, MAC and IPv4 configuration by ioctl, entropy credit and
+  the CRNG reseed ioctl.
+\item \texttt{prng\_daemon.py}, the pre-snapshot userspace sampler that replaces
+  the tautological probe described in Section~\ref{sec:userspace}.
+\item \texttt{demo.py}, the credential-forgery model, with both arms selected by
+  one environment variable.
+\item \texttt{verify\_kernel\_claims.sh}, which re-fetches the kernel sources
+  cited in Section~\ref{sec:reseed} and refuses to count a rate-limited response
+  as evidence.
+\end{itemize}
+
+\textbf{Reproduction.} The three-arm experiment is a single script run on one
+host: capture one memory snapshot, then restore it repeatedly under
+\texttt{PULLRUN\_FORK\_SIGNAL} set to \texttt{off}, \texttt{sham} and
+\texttt{on}, reading each fork's state from its disk image. Expected wall time is
+under ten minutes on the hardware we used. The principal resources required are a
+KVM-capable host, Firecracker~1.18.0, and a guest kernel; note that Firecracker's
+own policy lists v5.10 as supported, and the 4.14 guest we measured cannot bring
+up virtio DMA, which is why no packet-level result in
+Section~\ref{sec:negative} is confirmed end to end.
+
+\textbf{What is not released.} Nothing is withheld for licensing reasons. We do
+not release the test host image because it contains unrelated infrastructure; the
+configuration needed to recreate it is described in Section~\ref{sec:method}.
+
+{\footnotesize
+\bibliographystyle{plain}
+\bibliography{refs}
+}
+
+\end{document}

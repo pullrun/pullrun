@@ -1,0 +1,45 @@
+\begin{thebibliography}{1}
+
+\bibitem{safe_to_resume2026}
+{Anonymous}.
+\newblock Safe to resume? a security study of checkpoint and rollback in agent
+  systems.
+\newblock arXiv preprint, 2026.
+
+\bibitem{brooker2021}
+Marc Brooker, Anthony Catangiu, et~al.
+\newblock Restoring uniqueness in microvm snapshots.
+\newblock {\em arXiv preprint arXiv:2102.12892}, 2021.
+
+\bibitem{deltabox2026}
+Dong, He, Liu, Hou, Du, Xia, and Chen.
+\newblock Millisecond-scale sandbox checkpoint and rollback for stateful {AI}
+  agents.
+\newblock arXiv:2605.22781, 2026.
+
+\bibitem{everspaugh2014}
+Adam Everspaugh et~al.
+\newblock Not-so-random numbers in virtualized linux and the whirlwind {RNG}.
+\newblock In {\em Proceedings of the IEEE Symposium on Security and Privacy},
+  2014.
+
+\bibitem{firecracker_random}
+{Firecracker Contributors}.
+\newblock Random for clones: Entropy in snapshotted microvms.
+\newblock
+  \url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/random-for-clones.md},
+  2024.
+
+\bibitem{readie2026}
+{Readie Authors}.
+\newblock Readie: Learned snapshot selection for sandbox startup.
+\newblock arXiv:2611.22171, 2026.
+
+\bibitem{ristenpart2010}
+Thomas Ristenpart and Scott Yilek.
+\newblock When good randomness goes bad: Virtual machine reset vulnerabilities
+  and hedging deployed cryptography.
+\newblock In {\em Proceedings of the Network and Distributed System Security
+  Symposium (NDSS)}, 2010.
+
+\end{thebibliography}
