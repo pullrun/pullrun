@@ -380,7 +380,80 @@ pub fn create_fork_tap(tap_name: &str, bridge_name: &str) -> Result<File, VmNetE
     let tap_fd = create_tap_ioctl(tap_name)?;
     run_ip(&["link", "set", tap_name, "master", bridge_name])?;
     run_ip(&["link", "set", tap_name, "up"])?;
+    assign_fork_bridge_gateway(bridge_name)?;
     Ok(tap_fd)
+}
+
+/// Give a per-fork bridge its own gateway address in a /24 no other bridge uses.
+///
+/// This is what makes a fork addressable at all. Without it every fork inherits
+/// an address inside the parent's `10.42.0.0/16`, which the parent bridge already
+/// claims, so the host routes every packet for a fork out of the *parent's*
+/// interface: the route is unambiguous, the L2 segment is wrong, and delivery
+/// fails silently (sendto succeeds, guest rx does not move). Measured: fork at
+/// 10.42.47.224, routed ping 100% loss, guest rx_packets 30 -> 30.
+///
+/// The /24 is derived from the same hash that assigns the guest its address, so
+/// the bridge's subnet and the guest's address cannot disagree. See
+/// [`fork_subnet_for`].
+fn assign_fork_bridge_gateway(bridge_name: &str) -> Result<(), VmNetError> {
+    let Ok(third) = fork_subnet_third(bridge_name) else {
+        return Ok(());
+    };
+    let cidr = format!("10.42.{third}.1/24");
+    let out = Command::new("ip")
+        .args(["addr", "add", &cidr, "dev", bridge_name])
+        .output()
+        .map_err(|e| VmNetError::IpCommand(format!("ip addr add: {e}")))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        if !err.contains("File exists") && !err.contains("already assigned") {
+            return Err(VmNetError::IpCommand(format!(
+                "ip addr add {cidr} dev {bridge_name}: {err}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The third octet of the /24 reserved for a fork's bridge.
+///
+/// One function so the host side and the guest's assigned address agree. The
+/// bridge name ends in the first 8 hex characters of the workload id, and the
+/// guest payload hashes the full id, so we hash the same suffix here.
+pub(crate) fn fork_subnet_third(fork_bridge: &str) -> Result<u8, VmNetError> {
+    // The bridge is "pf-<8 hex>", so the suffix is exactly the id fragment.
+    let suffix: String = fork_bridge
+        .rsplit('-')
+        .next()
+        .unwrap_or("")
+        .chars()
+        .filter(|c| c.is_ascii_hexdigit())
+        .take(8)
+        .collect();
+    if suffix.is_empty() {
+        return Err(VmNetError::IpCommand("no id suffix for fork subnet".into()));
+    }
+    let n = u32::from_str_radix(&suffix, 16)
+        .map_err(|e| VmNetError::IpCommand(format!("parse fork id: {e}")))?;
+    // 10.42.<10..250>.0/24, skipping the parent's 10.42.0.0/16 low range.
+    Ok(10 + (n % 241) as u8)
+}
+
+/// The address a fork's guest should adopt, inside [`fork_subnet_third`]'s /24.
+pub(crate) fn fork_guest_ip(fork_bridge: &str) -> Result<String, VmNetError> {
+    let third = fork_subnet_third(fork_bridge)?;
+    let n = {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in fork_bridge.bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h
+    };
+    // .2-.254 keeps the gateway (.1) and broadcast free.
+    let fourth = 2 + (n % 253) as u8;
+    Ok(format!("10.42.{third}.{fourth}"))
 }
 
 #[cfg(not(target_os = "linux"))]

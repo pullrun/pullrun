@@ -131,8 +131,10 @@ predates entirely.
 \section{Platform and threat model}
 \label{sec:platform}
 
-\paragraph{Platform.} Pullrun runtime on Firecracker 1.18.0; guests are stock
-images with a Linux 4.14.174 kernel. Each fork receives its own tap device and
+\paragraph{Platform.} The runtime under test is an agent-execution system built
+on Firecracker 1.18.0ootnote{We withhold the product name for anonymous review.}
+that snapshots a warmed guest and restores it into $N$ forks; guests are stock
+container images, and the fleet kernel is Linux 4.14.174. Each fork receives its own tap device and
 bridge, and its own writable root filesystem copy. The runtime already credits
 host entropy at boot, so what forks inherit is a working CRNG's state rather than
 an unseeded one. Firecracker's kernel policy lists v5.10 as the supported guest
@@ -533,16 +535,20 @@ generated key and no third-party signature data.
 \section*{Open Science Appendix}
 
 \paragraph{Artifacts.} Released under an anonymous link provided in the submission
-form:
+form. The artifacts are mirrored from a public repository and the mirror renames
+every file, because several of the tool names are searchable and would identify
+the authors:\nopagebreak
 \begin{itemize}
-\item the sequential fork campaign runner and per-fork sampler;
-\item the analyzer, which computes per-generation agreement (not a global distinct
-  count, for the reason given in Section~\ref{sec:method});
-\item the raw dumps for all forty campaign forks and all 96 arm forks, from which
-  every number in Tables~\ref{tab:n40} and~\ref{tab:arms} is recomputable;
-\item the guest reseed agent (entropy credit, reseed ioctl, \texttt{boot\_id} bind
-  mount, MAC and IPv4 via ioctl);
-\item the resume daemon implementing the tap-frame channel, including the inert
+\item the sequential fork campaign runner and its per-fork sampler;
+\item a per-generation analyzer (it deliberately reports agreement at matched
+  generations rather than a global distinct count, for the reason in
+  Section~\ref{sec:method});
+\item the raw dumps for all forty 4.14 campaign forks, the twenty-four 5.10
+  campaign forks, and all 192 arm forks, from which every number in
+  Tables~\ref{tab:n40}--\ref{tab:arms510} is recomputable;
+\item the in-guest resume agent (entropy credit, reseed ioctl, boot-identifier
+  bind mount, MAC and IPv4 configuration by ioctl);
+\item the resume daemon implementing the tap-frame channel, including its inert
   (sham) mode;
 \item the ECDSA nonce-reuse demonstration with both arms;
 \item the kernel-source checker, which pins to the exact version and refuses
@@ -551,9 +557,9 @@ form:
 
 \paragraph{Reproduction.} The three-arm experiment is one script: capture one
 snapshot, then restore it 32 times per arm under
-\texttt{PULLRUN\_FORK\_SIGNAL} set to \texttt{off}, \texttt{sham} and \texttt{on},
-reading each fork's last sampler line from its disk image and destroying it before
-the next. Sequential restore means the store requirement is one fork's footprint;
+a single arm-selection setting taking the values \emph{off}, \emph{sham} and
+\emph{on}, reading each fork's last sampler line from its disk image and
+destroying it before the next. Sequential restore means the store requirement is one fork's footprint;
 an earlier attempt to hold 32 forks concurrently exhausted an 8\,GiB tmpfs, which
 is provisioning arithmetic rather than a defect. Expected wall time is about
 twenty minutes per campaign on the hardware we used. Requirements: a KVM-capable

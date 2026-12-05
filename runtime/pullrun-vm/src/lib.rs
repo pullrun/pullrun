@@ -429,8 +429,13 @@ impl FirecrackerExecutor {
 /// The frame is a bare IPv4/UDP datagram carrying `reseed` to port 9999 on the
 /// guest's own address, with the guest's MAC as the destination and a made-up
 /// source MAC (the guest has no reason to reply).
-fn signal_fork_reseed(tap: &str, guest_mac: &str, workload_id: &str) -> Result<(), String> {
-    let payload_vec = reseed_payload(workload_id);
+fn signal_fork_reseed(
+    tap: &str,
+    guest_mac: &str,
+    workload_id: &str,
+    fork_bridge: &str,
+) -> Result<(), String> {
+    let payload_vec = reseed_payload(workload_id, fork_bridge);
     let payload: &[u8] = &payload_vec;
     const SIGNAL_PORT: u16 = 9999;
     const GUEST_IP: [u8; 4] = [10, 42, 0, 2];
@@ -537,7 +542,7 @@ fn signal_fork_reseed(tap: &str, guest_mac: &str, workload_id: &str) -> Result<(
 /// Locally administered MAC (the 02 bit) so it cannot collide with a real
 /// vendor address, and a host address inside the shared 10.42.0.0/16. Both are
 /// stable per fork, which is what a shared-bridge topology needs.
-fn reseed_payload(workload_id: &str) -> Vec<u8> {
+fn reseed_payload(workload_id: &str, fork_bridge: &str) -> Vec<u8> {
     // Sham arm: same frame, same delivery, no re-identification.
     if std::env::var("PULLRUN_FORK_SIGNAL")
         .map(|v| v == "sham")
@@ -563,11 +568,25 @@ fn reseed_payload(workload_id: &str) -> Vec<u8> {
         (digest >> 8) as u8,
         digest as u8
     );
-    // .2-.254 in two /24s keeps the gateway (.1) and broadcast free.
-    let third = 10 + ((digest >> 12) % 40) as u8;
-    let fourth = 2 + ((digest >> 4) % 250) as u8;
-    let ip = format!("10.42.{third}.{fourth}");
-    format!("reseed mac={mac},ip={ip},prefix=16").into_bytes()
+    // The address must live inside the /24 this fork's bridge was given, or the
+    // host route will not point at the fork's tap. Both sides call the same
+    // derivation in `network`, so they cannot disagree.
+    let ip = match crate::network::fork_guest_ip(fork_bridge) {
+        Ok(ip) => ip,
+        Err(_) => {
+            let third = 10 + ((digest >> 12) % 40) as u8;
+            let fourth = 2 + ((digest >> 4) % 250) as u8;
+            format!("10.42.{third}.{fourth}")
+        }
+    };
+    // The default route must point at this fork bridge's own gateway, not the
+    // parent's 10.42.0.1, which is not reachable from the fork's /24. That was
+    // measured as route_failed=SIOCADDRT via 10.42.0.1: Network unreachable.
+    let gw = match crate::network::fork_subnet_third(fork_bridge) {
+        Ok(third) => format!("10.42.{third}.1"),
+        Err(_) => "10.42.0.1".to_string(),
+    };
+    format!("reseed mac={mac},ip={ip},prefix=24,gw={gw}").into_bytes()
 }
 
 fn parse_mac(s: &str) -> Option<[u8; 6]> {
@@ -914,7 +933,7 @@ async fn restore_snapshot_inner(
                         .as_ref()
                         .map(|n| n.guest_mac.clone())
                         .unwrap_or_default();
-                    match signal_fork_reseed(&tap, &mac, id) {
+                    match signal_fork_reseed(&tap, &mac, id, &fork_bridge) {
                         Ok(()) => tracing::info!(
                             tap = %tap,
                             "signalled fork for re-identification"

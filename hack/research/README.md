@@ -450,6 +450,64 @@ and it does **not** rescue routed delivery to a fork: with a verified distinct f
 IP and a working stack, routed ping is still total loss and the guest rx counter
 does not move. The routed-delivery negative is topology, not virtio.
 
+## Routed delivery now works — the negative result was a topology bug (2026-12-05)
+
+For most of this work we reported that routed delivery to a fork fails: `ping`
+100% loss, `sendto` returning success, guest `rx_packets` not moving, on both 4.14
+and 5.10. We attributed it to "the fork-bridge topology". That attribution was
+right in outline and wrong in cause, and it was our bug.
+
+### What was actually wrong
+
+Every per-fork bridge was created with **no IPv4 address**, while the *parent's*
+bridge kept the whole `10.42.0.0/16`. The fork was then given an address inside
+that same /16 by the agent. So the host had an unambiguous route for the fork's
+address pointing at the parent's bridge: packets for a fork were delivered to the
+wrong L2 segment and vanished. Measured host state:
+
+```
+pf-082b3884      UP             (no IPv4 address)
+pullrun-br0      DOWN           10.42.0.1/16
+10.42.0.0/16 dev pullrun-br0 proto kernel scope link src 10.42.0.1
+```
+
+A fork at `10.42.47.224` is inside `10.42.0.0/16`, whose only route exits the
+parent's interface. Nothing about the kernel, DMA, or firewalls was involved.
+
+### The fix
+
+Each fork bridge now owns a distinct `/24`, and the guest's address is derived
+from the **same** input as the bridge's subnet, so the two cannot disagree
+(`fork_subnet_third` / `fork_guest_ip`, both keyed on the bridge name). The
+agent's default route is the fork bridge's own gateway rather than the parent's
+`10.42.0.1`, which is unreachable from the fork's /24.
+
+### Measured after the fix
+
+```
+agent readback: net_mac=ok value=02:5e:3a:18:f1:3d
+                net_ip=ok value=10.42.104.245/24 gw=10.42.104.1
+host:           pf-3fcc082a  UP  10.42.104.1/24
+                10.42.104.0/24 dev pf-3fcc082a proto kernel scope link src 10.42.104.1
+routed ping #1: OK   #2: OK   #3: OK
+guest listener: ROUTED-UDP-1        <- payload delivered over the routed path
+```
+
+### Consequences for the paper
+
+The negative result in the delivery section has to change: routed delivery is not
+impossible, it was misconfigured. What survives is the narrower and still useful
+observation that a fork's *inherited* address collides with siblings and with the
+parent, which is the identity problem, not a delivery problem. The tap-frame
+channel remains the mechanism that works regardless of topology, and the agent
+still needs a delivery path because nothing in a resumed guest executes
+automatically.
+
+Incidental: the host had accumulated **462 leaked bridge devices** (all DOWN) from
+fork teardown. That is a real runtime defect, separate from the routing bug, and it
+is why the earlier observation showed a dozen DOWN bridges and made the topology
+look stranger than it is.
+
 ## The real N=40 campaign (2026-12-05)
 
 The earlier "N=40" claim was 4 forks x 40 generations. This replaces it with an
