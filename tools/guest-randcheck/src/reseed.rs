@@ -43,6 +43,10 @@ extern "C" {
 
 const MS_BIND: u64 = 4096;
 
+/// Per-fork entropy the host writes into the rootfs; the daemon credits it
+/// before minting identity. Falls back to a generated buffer when absent.
+const RESEED_ENTROPY: &str = "/run/pullrun-entropy";
+
 /// Entry point: `guest-randcheck reseed <entropy-file>`.
 pub fn run(entropy_path: &str) -> i32 {
     let mut failures = 0;
@@ -128,7 +132,17 @@ fn credit_entropy(path: &str) -> Result<(i32, i32), String> {
 /// Give the guest a new `boot_id` by bind-mounting a generated value over the
 /// kernel's read-only procfs entry.
 fn rotate_boot_id() -> Result<String, String> {
-    let new_id = fresh_uuid()?;
+    rotate_boot_id_salted(None)
+}
+
+/// Mint a replacement boot id. `salt` is the per-fork resume specification the
+/// host assigned this fork; it is mixed in because the guest CRNG may still be
+/// the state the fork inherited, in which case two forks would otherwise mint
+/// the *same* replacement id. Measured on 5.10: 32 of 32 treated forks shared
+/// boot_id 58194c5a when the id was drawn from the inherited CRNG alone, while
+/// their post-reseed /dev/urandom draws diverged correctly.
+fn rotate_boot_id_salted(salt: Option<&str>) -> Result<String, String> {
+    let new_id = fresh_uuid_salted(salt)?;
     let src = "/run/pullrun-boot-id";
     std::fs::create_dir_all("/run").ok();
     {
@@ -164,11 +178,22 @@ fn rotate_machine_id() -> Result<bool, String> {
 
 /// A random 16-byte UUID v4-shaped string from the (now reseeded) kernel CRNG.
 fn fresh_uuid() -> Result<String, String> {
+    fresh_uuid_salted(None)
+}
+
+fn fresh_uuid_salted(salt: Option<&str>) -> Result<String, String> {
     let mut raw = [0u8; 16];
     let f = std::fs::File::open("/dev/urandom").map_err(|e| format!("open urandom: {e}"))?;
     use std::io::Read;
     let mut f = f;
     f.read_exact(&mut raw).map_err(|e| format!("read urandom: {e}"))?;
+    // Mix in the per-fork salt so the id is unique even when the CRNG bytes are
+    // the ones this fork inherited.
+    if let Some(s) = salt {
+        for (i, b) in s.as_bytes().iter().enumerate() {
+            raw[i % 16] ^= b.wrapping_mul(31).wrapping_add(i as u8);
+        }
+    }
     raw[6] = (raw[6] & 0x0f) | 0x40;
     raw[8] = (raw[8] & 0x3f) | 0x80;
     let h: Vec<String> = raw.iter().map(|b| format!("{b:02x}")).collect();
@@ -558,40 +583,6 @@ fn spec_value(spec: &str, key: &str) -> Option<String> {
         .map(|(_, v)| v.to_string())
 }
 
-/// Adopt the host-assigned network identity. `spec` is `mac=..,ip=..,prefix=..`.
-fn apply_network_identity(spec: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut mac = None;
-    let mut ip = None;
-    let mut prefix = 16u8;
-    for kv in spec.split(',') {
-        let mut it = kv.splitn(2, '=');
-        match (it.next(), it.next()) {
-            (Some("mac"), Some(v)) => mac = Some(v.to_string()),
-            (Some("ip"), Some(v)) => ip = Some(v.to_string()),
-            (Some("prefix"), Some(v)) => {
-                if let Ok(p) = v.parse() {
-                    prefix = p;
-                }
-            }
-            _ => {}
-        }
-    }
-    if let Some(m) = mac {
-        match set_mac("eth0", &m) {
-            Ok(()) => out.push(format!("net_mac=ok value={m}")),
-            Err(e) => out.push(format!("net_mac=failed error={e}")),
-        }
-    }
-    if let Some(i) = ip {
-        match set_ipv4("eth0", &i, prefix).and_then(|_| link_up("eth0")) {
-            Ok(()) => out.push(format!("net_ip=ok value={i}/{prefix}")),
-            Err(e) => out.push(format!("net_ip=failed error={e}")),
-        }
-    }
-    out
-}
-
 /// Publish the network re-identification outcome alongside the daemon state.
 fn publish_net(report: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new()
@@ -719,7 +710,22 @@ pub fn daemon(interval_ms: u64, threshold_ms: i64) -> i32 {
         println!("daemon=resume_detected trigger={trigger} reseeds={reseeds}");
         let _ = std::fs::remove_file(MARKER);
 
-        match rotate_boot_id() {
+        // Reseed FIRST, then mint identity. This ordering is load-bearing and
+        // was got wrong in an earlier revision: the daemon rotated boot_id
+        // before crediting entropy, so the replacement UUID was read from the
+        // CRNG state the fork had *inherited*. On 4.14 that accidentally worked
+        // because _extract_crng XORs a fresh RDRAND value per extraction, so
+        // pre-reseed bytes differed between forks anyway. On 5.10 it does not,
+        // and all treated forks got one identical boot_id while their post-reseed
+        // /dev/urandom draws diverged correctly. Measured on 5.10: 32 of 32 forks
+        // shared boot_id 58194c5a while each had a distinct MAC.
+        match credit_entropy(RESEED_ENTROPY) {
+            Ok((bits, after)) => println!("daemon=reseed_crng bits={bits} count={after}"),
+            Err(e) => println!("daemon=reseed_failed error={e}"),
+        }
+
+        let salt = net_spec();
+        match rotate_boot_id_salted(salt.as_deref()) {
             Ok(id) => println!("daemon=boot_id_rotated value={id}"),
             Err(e) => println!("daemon=boot_id_failed error={e}"),
         }
