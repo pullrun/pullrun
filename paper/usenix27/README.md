@@ -12,7 +12,7 @@ references all resolved, zero overfull boxes.
 | `uuid` 5/28, ISN 5/28 (18%) | same |
 | alpine: `boot_id` 30/30, `uuid` 5/30 | second campaign, recorded in `hack/research/README.md` |
 | Arms 32/32/32 → 1 / 1 / 32 distinct | `hack/research/evidence/arms32/` (96 raw dumps) |
-| ECDSA key recovery | `hack/research/attack/ecdsa_nonce.py` |
+| ECDSA key recovery, **live forks** | `hack/research/evidence/ecdsa_forks/` |
 | 5.10 cross-version divergence (24 forks) | `hack/research/evidence/n24_510/` |
 | 5.10 arms 32/32/32 (same as 4.14) | `hack/research/evidence/arms32_510/` |
 | Userspace boundary in both arms (5.10) | `hack/research/evidence/ub510/` |

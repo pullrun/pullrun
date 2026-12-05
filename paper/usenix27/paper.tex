@@ -45,10 +45,14 @@ userspace identical in every comparable generation, kernel values agreeing in
 about a fifth. Snapshot inheritance is orthogonal to kernel version, so upgrading
 the fleet does not fix it.
 
-We then close the impact chain with cryptography rather than assertion: two forks
+We then close the impact chain against live forks rather than a model: two forks
 that reuse one ECDSA nonce expose the signing key from the two signatures alone,
-with no access to guest memory, and reseeding the victim at the barrier makes
-recovery fail. Finally we report four negative results that bound what a resumed
+with no access to guest memory --- 17 exploitable generations in the control arm,
+and the recovered key reproduces the signing public point. With the agent
+reseeding first there is nothing to exploit. A first attempt at that experiment
+produced a false compromise, and diagnosing it established the paper's sharpest
+point: a barrier is disclosure, not repair, because a workload that reseeds from
+an inherited CSPRNG gains nothing. Finally we report four negative results that bound what a resumed
 guest can learn about itself --- clocks do not jump, host-placed files are masked
 by the restored dentry cache, routed delivery fails silently, and only a raw
 frame written into the tap reaches the guest --- and a version-pinned correction:
@@ -95,8 +99,9 @@ regime by regime.
   --- showing that only the acting agent re-identifies, and that the inert-agent
   arm is statistically indistinguishable from no signal at all
   (Section~\ref{sec:arms}).
-\item A cryptographic closure of the impact chain: ECDSA nonce reuse across forks
-  recovers the signing key from public outputs alone, and the barrier prevents it
+\item A cryptographic closure of the impact chain against \emph{live} forks: ECDSA
+  nonce reuse recovers the signing key from public outputs alone, the recovered key
+  is verified against the public point, and the kernel-side reseed prevents it
   (Section~\ref{sec:ecdsa}).
 \item Four measured negative results bounding clone self-detection, and a
   version-pinned correction to the standard remedy (Sections~\ref{sec:neg}
@@ -406,32 +411,72 @@ promises: \emph{repair} for kernel-level identity, which needs no cooperation, a
 \emph{disclosure} for userspace, where the barrier tells a cooperative workload it
 has been cloned and can reseed its own generators.
 
-\section{Closing the impact chain: nonce reuse}
+\section{Closing the impact chain: key recovery across live forks}
 \label{sec:ecdsa}
 
 Duplicated randomness is a security result only if it yields something an attacker
-can use. Our earlier demonstration replayed a shared session secret, which shows
-exploitability but leaves the mutually modelled; we now close it with a break that
-needs no access to the peer at all.
+can use. We now show it end to end, against \emph{live forks} rather than a model.
 
-Two forks that resume the same stream position draw the \emph{same} ECDSA nonce
-for different messages. From the two signatures alone, the signing key falls out
-algebraically:
+A signer seeds a PRNG once, before capture, then signs one message per second
+drawing its nonce from that generator. Each message embeds the fork's own
+\texttt{/proc/sys/kernel/random/uuid}, so two forks sign \emph{different} messages;
+the snapshot copies the stream position, so they sign those different messages with
+the \emph{same} nonce. Two signatures with equal $r$ and distinct digests leak the
+key:
 \begin{align}
 k &= (z_1 - z_2)(s_1 - s_2)^{-1} \bmod n, \\
 d &= (s_1 k - z_1) r^{-1} \bmod n.
 \end{align}
-No interaction with the victim is required; the attacker needs only two signatures
-it can observe, which for an agent platform is two requests to a shared dependency.
+No interaction with the victim is needed: the attacker requires only two
+signatures, which for an agent platform is two requests to a shared dependency.
 
-Implemented over secp256k1 with big-integer arithmetic and no third-party
-libraries, so it runs unmodified in the guest: with a shared stream position the
-nonces coincide, recovery succeeds, and the recovered key equals the private key ---
-independently checked by confirming it reproduces the signing key's public point
-and can forge a signature that verifies under the real public key. With the victim
-fork reseeding at the barrier, the nonces differ and recovery fails. This is the
-first result in the paper that is a security consequence rather than a measurement,
-and it is why the barrier is a security control and not merely hygiene.
+{\small
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrr}
+\toprule
+Arm (2 live forks) & Shared nonce, & Key \\
+ & distinct message & recovered \\
+\midrule
+Control & \textbf{17} generations & \textbf{SUCCESS} \\
+Treated & \textbf{0} & FAILED (safe) \\
+\bottomrule
+\end{tabular}
+\caption{Key recovery against live forks. Control recovers the signing key and it
+reproduces the public point; with the agent reseeding first there is nothing to
+exploit.}
+\label{tab:ecdsa}
+\end{table}
+}
+
+Table~\ref{tab:ecdsa} is the paper's only security consequence rather than a
+measurement, and it is measured: in the control arm 17 generations carry a shared
+nonce with distinct messages, and the recovered private key reproduces the signing
+key's public point. In the treated arm there are zero.
+
+\paragraph{A race that had to be fixed before the result was trustworthy.} The
+first treated run reported a compromise, and that was wrong. Both forks reseeded,
+but the signer reseeded from \texttt{/dev/urandom} a few seconds after restore and
+\emph{before} the agent had reseeded the guest CRNG, so both forks drew identical
+bytes and went on sharing nonces. The signer now logs a fingerprint of the entropy
+it reseeded from, which makes a doomed run obvious instead of flattering:
+
+\begin{quote}\footnotesize\ttfamily
+doomed: fork1 ent=<same> \; fork2 ent=<same>\\
+valid:  fork1 ent=aaaad96047238024 \; fork2 ent=5a6e39ad8b60c7f6
+\end{quote}
+
+In the valid run the only shared nonces are generations 1--10, which are the
+parent's pre-snapshot lines present in both images with identical $r$, $s$ \emph{and}
+message --- nothing to subtract, nothing to exploit.
+
+\paragraph{What this says about the barrier.} The barrier is \emph{disclosure}, not
+repair, and the failed first run is the proof. A workload that reseeds at the
+barrier from a CSPRNG that was itself inherited gains nothing; the fix only works
+once the kernel-side reseed genuinely lands first. A platform that signals its
+forks and stops there has not fixed anything.
 
 \section{Negative results: what a resumed guest cannot see}
 \label{sec:neg}
@@ -569,10 +614,11 @@ kernel-independent. No egress or peer-to-peer measurement is validated: routed
 delivery to a fork fails on both kernels, and the tap frame is the only channel we
 could exercise.
 
-\emph{Modelled where not forked.} The nonce-reuse break models the snapshot's
-effect on a process's stream position with explicit state capture, rather than
-running two live forks; the mechanism is identical to what a fork produces, but it
-is a model. The measured arms are live forks.
+\emph{Scale of the break.} The key-recovery result runs against two live forks per
+arm and is a demonstration, not a survey; it establishes that the flaw is
+exploitable across real clones, not how often a given deployment would be hit. The
+two signatures are harvested from the forks' disk images, which stands in for the
+two requests an attacker would observe at a shared dependency.
 
 \emph{Quantity coverage.} We do not sample TLS session tickets, and our TCP ISN
 figure is kernel-derived rather than captured from real handshakes at scale.
@@ -599,7 +645,7 @@ the authors:\nopagebreak
   Section~\ref{sec:method});
 \item the raw dumps for all forty 4.14 campaign forks, the twenty-four 5.10
   campaign forks, and all 192 arm forks, from which every number in
-  Tables~\ref{tab:n40}--\ref{tab:arms510} is recomputable;
+  Tables~\ref{tab:n40}--\ref{tab:ecdsa} is recomputable;
 \item the in-guest resume agent (entropy credit, reseed ioctl, boot-identifier
   bind mount, MAC and IPv4 configuration by ioctl);
 \item the resume daemon implementing the tap-frame channel, including its inert
