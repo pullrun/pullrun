@@ -393,6 +393,32 @@ attached to a different bridge than the one being probed, which is a test-setup
 question rather than a shared-bridge defect.
 
 
+
+## Cross-version control: the kernel upgrade changes nothing (2026-12-05)
+
+Built a supported Linux 5.10.240 guest (Firecracker's own CI config; `defconfig`
+hangs after TSC calibration) and re-ran the divergence campaign: 24 forks, one
+snapshot, same sampler.
+
+| Quantity | 4.14.174 | 5.10.240 |
+|---|---|---|
+| `boot_id` | 28/28 = 100% | **28/28 = 100%** |
+| MT userspace | 28/28 = 100% | **28/28 = 100%** |
+| DRBG userspace | 28/28 = 100% | **28/28 = 100%** |
+| `uuid` kernel | 5/28 = 18% | **6/28 = 21%** |
+| TCP ISN | 5/28 = 18% | **5/28 = 18%** |
+
+So the two regimes are **kernel-independent**. This is the strongest form of the
+result: it is not an artifact of an ancient kernel. A supported kernel with
+`trust_cpu=on`, virtio-rng present and the CRNG initialised at t=0 still duplicates
+userspace state 100% of the time, because snapshot inheritance is orthogonal to
+kernel version. Raw dumps: `hack/research/evidence/n24_510`.
+
+The kernel upgrade does fix the networking defect (gateway ping 100% loss -> OK),
+and it does **not** rescue routed delivery to a fork: with a verified distinct fork
+IP and a working stack, routed ping is still total loss and the guest rx counter
+does not move. The routed-delivery negative is topology, not virtio.
+
 ## The real N=40 campaign (2026-12-05)
 
 The earlier "N=40" claim was 4 forks x 40 generations. This replaces it with an
