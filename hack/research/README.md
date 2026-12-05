@@ -392,6 +392,29 @@ working guest→host path in the test environment — most likely the parent is
 attached to a different bridge than the one being probed, which is a test-setup
 question rather than a shared-bridge defect.
 
+
+## The real N=40 campaign (2026-12-05)
+
+The earlier "N=40" claim was 4 forks x 40 generations. This replaces it with an
+actual forty-fork campaign, restored sequentially from one snapshot so only one
+fork holds store at a time.
+
+| Quantity | Global distinct | Generations identical across all 40 forks |
+|---|---|---|
+| `boot_id` | 1 | **28/28 = 100%** |
+| MT (userspace) | 28 | **28/28 = 100%** |
+| SHA-256 DRBG (userspace) | 28 | **28/28 = 100%** |
+| `uuid` (kernel) | 897 | **5/28 = 18%** |
+| TCP ISN (kernel) | 895 | **5/28 = 18%** |
+
+Raw dumps and the analyzer are committed under `hack/research/evidence/n40`, so
+every count is reproducible from the artifact:
+`python3 hack/research/analyze_n40.py hack/research/evidence/n40`.
+
+An identical alpine campaign (which cannot sample userspace values, since the
+image has no `python3`) confirms the kernel and identity rows at the same scale:
+`boot_id` 30/30 identical, `uuid` 5/30 = 17%.
+
 ## Three arms on ONE snapshot (2026-12-05)
 
 The experiment the review asked for: one memory snapshot, three arms, equal-N
