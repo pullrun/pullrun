@@ -372,6 +372,31 @@ identical in all three arms: nothing in the treated arm reaches them.}
 \label{tab:regimes}
 \end{table}
 
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lccc}
+\toprule
+Arm (5.10) & \texttt{boot\_id} & MT & DRBG \\
+\midrule
+Control & 31/31 = 100\% & \textbf{31/31} & \textbf{31/31} \\
+Treated & 4/31 = 13\% & \textbf{31/31} & \textbf{31/31} \\
+\bottomrule
+\end{tabular}
+\caption{The boundary measured, not asserted. Both userspace generators stay
+identical in \emph{every} comparable generation in both arms, while the treated
+arm's kernel identifier stops being shared.}
+\label{tab:boundary}
+\end{table}
+
+Table~\ref{tab:boundary} measures the boundary directly rather than inferring it
+from Table~\ref{tab:arms}. With the agent active, the kernel identifier stops
+being shared (100\% to 13\%; the residual are generations sampled before the signal
+arrives) while both userspace generators remain identical in every comparable
+generation in \emph{both} arms. The agent rotates kernel identity and does not
+touch userspace at all --- which is the claim, stated as a measurement.
+
 Table~\ref{tab:regimes} states the boundary that Table~\ref{tab:arms} implies.
 The agent repairs kernel identity and per-fork network state; it does not and
 cannot repair userspace stream position, which remains identical in every arm
@@ -432,11 +457,40 @@ snapshot restored that negative lookup, and the guest reports the file absent at
 every generation while the host can see the inode. The guest's filesystem view is
 frozen at snapshot time.
 
-\paragraph{Routed delivery fails silently.} A UDP datagram to the guest's address
-across its fork bridge delivers nothing: \texttt{ping} to the gateway is total
-loss, \texttt{sendto} returns success, and \texttt{tcpdump} on the bridge counts
-zero packets. The failure is silent at the API level, which is what made it
-expensive to diagnose.
+\paragraph{Routed delivery, and a mistake of ours worth recording.} We long
+reported that a UDP datagram to a fork's address delivers nothing: \texttt{ping}
+total loss, \texttt{sendto} returning success, \texttt{tcpdump} counting zero
+packets, on both guest kernels. We attributed it to the fork-bridge topology. The
+cause was our own configuration, and the correction is instructive.
+
+Each per-fork bridge was created with no IPv4 address, while the parent's bridge
+kept the whole \texttt{10.42.0.0/16}; the agent then gave each fork an address
+inside that same /16. The host therefore had an unambiguous route for a fork's
+address pointing at the \emph{parent's} interface, so packets for a fork were
+delivered to the wrong L2 segment and vanished:
+
+\begin{quote}\footnotesize\ttfamily
+pf-082b3884 \quad UP \quad (no IPv4 addr)\\
+br-parent \quad DOWN \quad 10.42.0.1/16\\
+10.42.0.0/16 dev br-parent src 10.42.0.1
+\end{quote}
+
+Giving each fork bridge its own /24, derived from the same value as the address
+the agent assigns, fixes it: a fork at \texttt{10.42.104.245/24} routes via
+\texttt{pf-3fcc082a} at \texttt{10.42.104.1/24}, routed \texttt{ping} succeeds
+three times out of three, and a guest listener receives the UDP payload
+(\texttt{ROUTED-UDP-1}), not merely the ICMP echo.\footnote{The host had also
+accumulated 462 leaked bridge devices from fork teardown, a separate defect that
+made the topology look stranger than it is.}
+
+We keep the corrected result rather than the original claim because it changes the
+paper's advice. Routed delivery to a fork is not impossible; it requires that fork
+bridges do not overlap, which is a deployment requirement a platform can meet. What
+does \emph{not} survive is the assumption that a fork's inherited address is
+usable as-is: it collides with its siblings and with the parent, which is the
+identity problem of Section~\ref{sec:arms} rather than a delivery problem. The
+tap-frame channel remains the mechanism that works \emph{regardless} of the
+address plan, which is why the agent is built on it.
 
 \paragraph{What works.} Writing a raw Ethernet frame directly into the fork's tap.
 The guest's virtio-net sees an ordinary inbound packet; a daemon bound at
@@ -489,10 +543,10 @@ routes userspace to runtime hooks~\cite{aws_snapstart} --- the same division thi
 paper measures, and the barrier is a measured implementation of that hook on a
 kernel too old to have the automatic half.
 
-The negative results are properties of the snapshot-restore contract rather than
-of one runtime, which is why they carry beyond this platform: any design assuming
-guest cooperation has to deliver through the tap or through a kernel with
-generation-id support. That is the measured case for a 5.18-plus kernel
+The remaining negative results are properties of the snapshot-restore contract
+rather than of one runtime, which is why they carry beyond this platform: any
+design assuming guest cooperation has to deliver through the tap or through a
+kernel with generation-id support. That is the measured case for a 5.18-plus kernel
 upgrade --- it solves exactly the notification problem the agent hand-rolls --- and
 the honest framing for a 4.14 fleet is that this channel is a bridge for the gap.
 

@@ -15,6 +15,7 @@ references all resolved, zero overfull boxes.
 | ECDSA key recovery | `hack/research/attack/ecdsa_nonce.py` |
 | 5.10 cross-version divergence (24 forks) | `hack/research/evidence/n24_510/` |
 | 5.10 arms 32/32/32 (same as 4.14) | `hack/research/evidence/arms32_510/` |
+| Userspace boundary in both arms (5.10) | `hack/research/evidence/ub510/` |
 
 Recompute any figure yourself:
 
@@ -57,9 +58,9 @@ explicitly labelled:
 ## Known weaknesses (stated in the paper, not hidden)
 
 - One host class, one hypervisor version, single snapshot per campaign.
-- No networked result validated end to end. Routed delivery to a fork fails on
-  **both** 4.14 and 5.10, so the tap frame remains the only channel exercised;
-  egress and peer-to-peer are unmeasured.
+- Routed delivery to a fork **works** once fork bridges stop overlapping
+  (per-fork /24). This corrected an earlier claim of ours that it was impossible;
+  the paper now reports the correction. Egress and peer-to-peer remain unmeasured.
 - The 5.10 divergence campaign is 24 forks (the 4.14 one is 40); the three-arm
   evaluation is repeated on 5.10 at 32/32/32 and matches.
 - No TLS session tickets; TCP ISN is kernel-derived, not captured from real
@@ -70,3 +71,15 @@ explicitly labelled:
 - [ ] HotCRP title/abstract registration one week prior
 - [ ] AI-tool-use statement in the HotCRP form
 - [ ] Anonymous artifact link (repo is public and not anonymised)
+
+## Anonymity
+
+No platform name, product name, repo path, hostname, or searchable artifact
+filename appears in `paper.tex` — the runtime is "the runtime under test", the arm
+flag is described by semantics, and the artifact list is by function. The artifact
+mirror must rename files, because the upstream tool names are searchable and would
+identify the authors. Verify with:
+
+```sh
+grep -ciE "pullrun|62\.210|github|hack/|/home/" paper.tex   # must be 0
+```
