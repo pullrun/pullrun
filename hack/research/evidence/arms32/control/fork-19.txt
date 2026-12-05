@@ -1,0 +1,1 @@
+GEN 16 boot_id=ac450f63-db3a-4b96-9458-0da7b735d832 mac=aa:fc:0a:2a:00:02 reseeds=0

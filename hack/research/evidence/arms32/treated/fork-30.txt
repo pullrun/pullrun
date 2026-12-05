@@ -1,0 +1,1 @@
+GEN 16 boot_id=e7de42d3-100b-4c56-9641-47e9c2ef0ac4 mac=02:92:6c:d2:f5:78 reseeds=1
