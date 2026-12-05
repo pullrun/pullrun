@@ -13,13 +13,15 @@ references all resolved, zero overfull boxes.
 | alpine: `boot_id` 30/30, `uuid` 5/30 | second campaign, recorded in `hack/research/README.md` |
 | Arms 32/32/32 → 1 / 1 / 32 distinct | `hack/research/evidence/arms32/` (96 raw dumps) |
 | ECDSA key recovery | `hack/research/attack/ecdsa_nonce.py` |
-| 5.10 cross-version (24 forks, same regimes) | `hack/research/evidence/n24_510/` |
+| 5.10 cross-version divergence (24 forks) | `hack/research/evidence/n24_510/` |
+| 5.10 arms 32/32/32 (same as 4.14) | `hack/research/evidence/arms32_510/` |
 
 Recompute any figure yourself:
 
 ```sh
 python3 hack/research/analyze_n40.py  hack/research/evidence/n40
-python3 hack/research/analyze_arms.py ac450f63-db3a-4b96-9458-0da7b735d832 hack/research/evidence
+python3 hack/research/analyze_arms.py ac450f63-db3a-4b96-9458-0da7b735d832 hack/research/evidence arms32
+python3 hack/research/analyze_arms.py 38a706f7-6033-45b3-a0a7-7489e13e855b hack/research/evidence arms32_510
 ```
 
 ## Build
@@ -58,8 +60,8 @@ explicitly labelled:
 - No networked result validated end to end. Routed delivery to a fork fails on
   **both** 4.14 and 5.10, so the tap frame remains the only channel exercised;
   egress and peer-to-peer are unmeasured.
-- The 5.10 cross-version campaign is 24 forks and repeats only the divergence
-  measurement, not the three-arm fix evaluation.
+- The 5.10 divergence campaign is 24 forks (the 4.14 one is 40); the three-arm
+  evaluation is repeated on 5.10 at 32/32/32 and matches.
 - No TLS session tickets; TCP ISN is kernel-derived, not captured from real
   handshakes.
 

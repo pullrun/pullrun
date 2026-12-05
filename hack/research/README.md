@@ -394,6 +394,37 @@ question rather than a shared-bridge defect.
 
 
 
+
+## 5.10 arms, and the bug the second kernel caught (2026-12-05)
+
+Repeated the three-arm evaluation on 5.10 at 32/32/32 on one snapshot
+(`snap-18ee770f4e2c8dca1`, parent `38a706f7`):
+
+| Arm | Forks | Distinct `boot_id` | Inheriting | Distinct MAC | reseeds |
+|---|---|---|---|---|---|
+| control | 32 | 1 | 32 | 1 | 0 |
+| sham | 32 | 1 | 32 | 1 | 0 |
+| treated | 32 | 32 | 0 | 32 | 32 |
+
+Identical to 4.14. Raw dumps: `hack/research/evidence/arms32_510`.
+
+**The first 5.10 run did not match, and that is the valuable part.** It gave
+`treated: 32 distinct MACs but 1 shared boot_id` (all forks `58194c5a`) where 4.14
+gave 32 distinct. Cause: the daemon rotated `boot_id` from `/dev/urandom` *before*
+crediting entropy, so it read the inherited CRNG state. On 4.14 `_extract_crng`
+perturbs that stream with fresh RDRAND per extraction, so sibling forks happened
+to draw different bytes; on 5.10 they do not. Generation 6 in-guest:
+
+```
+fork 1  boot_id=6b819728  urand=7d9f8d0f
+fork 2  boot_id=6b819728  urand=310cb37a
+fork 3  boot_id=6b819728  urand=6b1aa788
+```
+
+Diverging `urand` with non-diverging `boot_id` localises it to ordering, not to
+the reseed. Fixed by reseeding first and salting the id with the per-fork resume
+spec. A single-kernel evaluation would have shipped this.
+
 ## Cross-version control: the kernel upgrade changes nothing (2026-12-05)
 
 Built a supported Linux 5.10.240 guest (Firecracker's own CI config; `defconfig`

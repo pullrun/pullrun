@@ -1,0 +1,1 @@
+GEN 17 boot_id=38a706f7-6033-45b3-a0a7-7489e13e855b mac=aa:fc:0a:2a:00:02 reseeds=0

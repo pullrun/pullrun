@@ -423,24 +423,20 @@ LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <8> not available
 (Font)              Font shape `OT1/ptm/b/n' tried instead on input line 193.
 LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <5> not available
 (Font)              Font shape `OT1/ptm/b/n' tried instead on input line 193.
-
-Underfull \hbox (badness 10000) in paragraph at lines 295--295
+ [3]
+Underfull \hbox (badness 10000) in paragraph at lines 316--316
 []\T1/ptm/b/n/12 Three arms: de-liv-ery ver-sus re-
  []
 
-[3] [4]
-Underfull \hbox (badness 2662) in paragraph at lines 432--432
+[4]
+Underfull \hbox (badness 2662) in paragraph at lines 453--453
 []\T1/ptm/b/n/12 The stan-dard rem-edy is in-com-plete on
  []
 
-
-Underfull \vbox (badness 2073) has occurred while \output is active []
-
- [5]
+[5]
 LaTeX Font Info:    Trying to load font information for TS1+ptm on input line 5
-15.
-
-(ts1ptm.fd
+38.
+ (ts1ptm.fd
 File: ts1ptm.fd 2001/06/04 font definitions for TS1/ptm.
 ) (paper.bbl
 Underfull \hbox (badness 6944) in paragraph at lines 4--9
@@ -521,8 +517,10 @@ Underfull \hbox (badness 10000) in paragraph at lines 54--59
 \T1/pcr/m/n/10 firecracker -[] microvm / firecracker / blob / main /
  []
 
-) [6] (paper.aux)
+[6]) [7
+
+] (paper.aux)
 Package rerunfilecheck Info: File `paper.out' has not changed.
 (rerunfilecheck)             Checksum: 66CB382DB85D3728FEB07684E7ADD6CB;2673.
  )
-Output written on paper.xdv (6 pages, 53512 bytes).
+Output written on paper.xdv (7 pages, 56116 bytes).

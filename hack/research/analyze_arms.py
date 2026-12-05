@@ -1,11 +1,20 @@
 import glob, os, re, sys
+
+# Usage: analyze_arms.py <parent-boot-id> <base> [evidence-subdir]
+# The evidence subdir name disambiguates the kernel, because both campaigns use
+# the same arm names: "arms32" is the 4.14 set, "arms32_510" the 5.10 set.
 PARENT = sys.argv[1]
 BASE = sys.argv[2] if len(sys.argv) > 2 else "/mnt/pullrun-test"
+SUB = sys.argv[3] if len(sys.argv) > 3 else "arms32"
 print(f"parent boot_id: {PARENT}\n")
 print(f"{'arm':8s} {'forks':>6s} {'distinct boot_id':>17s} {'inheriting':>11s} {'distinct MAC':>13s} {'reseeds>0':>10s}")
 for arm in ("control", "sham", "treated"):
     # Accept both layouts: host run dir (a32-<arm>/dumps) and repo (arms32/<arm>).
-    for cand in (f"{BASE}/a32-{arm}/dumps", f"{BASE}/arms32/{arm}"):
+    for cand in (
+        f"{BASE}/{SUB}/{arm}",
+        f"{BASE}/a32-{arm}/dumps",
+        f"{BASE}/a510-{arm}/dumps",
+    ):
         if os.path.isdir(cand):
             d = cand
             break

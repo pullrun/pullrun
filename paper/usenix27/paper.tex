@@ -287,6 +287,27 @@ newer kernel neither knows it was cloned nor reseeds on that basis, so upgrading
 the fleet does not fix the problem. It also confirms the mechanism account, since
 the predicted invariance of the kernel rate across versions is what we observe.
 
+We also repeated the three-arm evaluation on 5.10 at the same equal fan-out of 32
+forks per arm, and it reproduces: control and sham inherit 32 of 32 (one distinct
+identifier, one MAC), the treated arm gives 32 of 32 distinct identifiers and
+MACs with every fork reseeding. Both the measurement and the fix evaluation are
+therefore kernel-independent.
+
+That replication also found a real defect in our own agent, which is worth
+recording because it is exactly the kind of error a single-kernel evaluation
+hides. On 5.10 the treated arm initially produced 32 distinct MACs but a
+\emph{single} shared \texttt{boot\_id}: the daemon minted the replacement
+identifier from \texttt{/dev/urandom} before crediting entropy, so it read the
+stream position the fork had inherited. On 4.14 this accidentally worked, because
+\texttt{\_extract\_crng} perturbs the inherited stream by mixing a fresh
+\texttt{RDRAND} value on every extraction, so sibling forks drew different bytes
+anyway. On 5.10 they do not. The in-guest trace localised it immediately ---
+post-reseed \texttt{/dev/urandom} draws diverged per fork while the minted
+identifier did not --- and the fix is to reseed before minting and to salt the
+identifier with the per-fork resume specification, so uniqueness no longer depends
+on the CRNG having been perturbed. Had we evaluated on one kernel only, we would
+have shipped a fix that silently degrades on a modern guest.
+
 The upgrade did fix the networking defect, which lets us settle the attribution of
 the routed-delivery negative result in Section~\ref{sec:neg}: with a working
 stack and a verified distinct fork address, routed delivery still fails, so that
@@ -485,10 +506,12 @@ replicated one.
 run on a 4.14.174 guest that Firecracker does not support and which cannot do
 virtio DMA on this host; Section~\ref{sec:crossversion} therefore repeats the
 divergence measurement on a supported 5.10.240 guest and finds the same regimes.
-The 5.10 campaign is at 24 forks rather than 40 and we did not repeat the
-three-arm fix evaluation on it. No egress or peer-to-peer measurement is
-validated: routed delivery to a fork fails on both kernels, and the tap frame is
-the only channel we could exercise.
+The 5.10 divergence campaign is at 24 forks rather than 40, but the three-arm fix
+evaluation \emph{is} repeated there at 32/32/32 with the same outcome
+(Section~\ref{sec:crossversion}), so both the measurement and the evaluation are
+kernel-independent. No egress or peer-to-peer measurement is validated: routed
+delivery to a fork fails on both kernels, and the tap frame is the only channel we
+could exercise.
 
 \emph{Modelled where not forked.} The nonce-reuse break models the snapshot's
 effect on a process's stream position with explicit state capture, rather than
