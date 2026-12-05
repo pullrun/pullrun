@@ -450,6 +450,30 @@ and it does **not** rescue routed delivery to a fork: with a verified distinct f
 IP and a working stack, routed ping is still total loss and the guest rx counter
 does not move. The routed-delivery negative is topology, not virtio.
 
+## ECDSA key recovery across two real forks (2026-12-05)
+
+The nonce-reuse break is no longer a model. Two live forks, one snapshot, a signer
+seeded before capture; messages differ per fork (each embeds its own uuid) while
+the nonce does not.
+
+| Arm | Shared nonce + distinct message | Key recovered |
+|---|---|---|
+| control | 17 generations | **SUCCESS**, pubkey matches |
+| treated (agent reseeds first) | 0 | FAILED (safe) |
+
+Raw `ecdsa.txt` from both forks of both arms committed under
+`hack/research/evidence/ecdsa_forks`, recomputable with
+`attack/recover_cross_fork.py`.
+
+The first treated run wrongly reported KEY_COMPROMISED: the signer reseeded from
+`/dev/urandom` before the agent had reseeded the CRNG, so both forks drew
+identical bytes. The signer now logs an entropy fingerprint so that failure mode
+is visible (both forks showed the same `ent=`). Valid run: fingerprints differ,
+and the only shared nonces are the parent's pre-snapshot lines with identical
+messages, which carry nothing to exploit.
+
+This is the paper's "disclosure, not repair" claim measured end to end.
+
 ## Userspace boundary, measured on 5.10 in both arms (2026-12-05)
 
 The arms campaigns never sampled userspace state, so "identical in every arm" was
