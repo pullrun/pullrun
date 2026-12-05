@@ -38,6 +38,13 @@ changes nothing. With the agent acting, 32 of 32 forks obtain distinct
 \texttt{boot\_id}s, MAC addresses and IPv4 addresses, and every fork re-runs the
 reseed path.
 
+Crucially the split is not an old-kernel artifact. Repeating the measurement on a
+supported Linux 5.10 guest, with the CRNG initialised at boot, a working
+virtio-rng and \texttt{random.trust\_cpu} honoured, gives the same answer:
+userspace identical in every comparable generation, kernel values agreeing in
+about a fifth. Snapshot inheritance is orthogonal to kernel version, so upgrading
+the fleet does not fix it.
+
 We then close the impact chain with cryptography rather than assertion: two forks
 that reuse one ECDSA nonce expose the signing key from the two signatures alone,
 with no access to guest memory, and reseeding the victim at the barrier makes
@@ -79,6 +86,10 @@ regime by regime.
 \item A source-level account of why the kernel half is only partial, pinned to the
   kernel version that ran, distinguishing real reseeding from incidental
   \texttt{RDRAND} mixing (Section~\ref{sec:why}).
+\item A cross-version control showing the regimes are kernel-independent: a
+  supported 5.10 guest with a working virtio-rng and the CRNG initialised at boot
+  reproduces both rates, so the finding is not an artifact of an unsupported
+  kernel (Section~\ref{sec:crossversion}).
 \item A three-arm controlled experiment in which \emph{signal delivery is held
   constant and only the agent's action varies} --- 32 forks per arm, one snapshot
   --- showing that only the acting agent re-identifies, and that the inert-agent
@@ -228,6 +239,58 @@ not occur at all --- which makes the kernel figure a \emph{lower bound} on
 duplication risk rather than a reassuring one. At fan-out timescales shorter than
 the 300\,s periodic reseed, kernel-minted values duplicate for a measurable
 fraction of generations, and userspace values for all of them.
+
+\subsection{The result is not an artifact of an old kernel}
+\label{sec:crossversion}
+
+Every campaign above runs on the 4.14.174 guest, which Firecracker does not
+support and which on our host cannot bring up virtio DMA at all
+(Section~\ref{sec:neg}). The obvious objection is that the measurement is a
+property of an ancient kernel rather than of snapshot forking. We tested it.
+
+We built a supported Linux 5.10.240 guest from source using Firecracker's own CI
+configuration, and re-ran the campaign: 24 forks, one snapshot, the same sampler.
+On this kernel the CRNG initialises at $t=0$, \texttt{random.trust\_cpu=on} is
+honoured, \texttt{/dev/hwrng} is present, and the guest can transmit ---
+everything the 4.14 guest lacked.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lrr}
+\toprule
+Quantity & 4.14.174 (40 forks) & 5.10.240 (24 forks) \\
+\midrule
+\texttt{boot\_id} & 28/28 = 100\% & \textbf{28/28 = 100\%} \\
+MT (userspace) & 28/28 = 100\% & \textbf{28/28 = 100\%} \\
+SHA-256 DRBG & 28/28 = 100\% & \textbf{28/28 = 100\%} \\
+\texttt{uuid} (kernel) & 5/28 = 18\% & 6/28 = 21\% \\
+TCP ISN (kernel) & 5/28 = 18\% & 5/28 = 18\% \\
+\bottomrule
+\end{tabular}
+\caption{The split regime is kernel-independent. A supported kernel with the CRNG
+initialised at boot and a working virtio-rng still duplicates userspace state in
+every comparable generation.}
+\label{tab:cross}
+\end{table}
+
+Table~\ref{tab:cross} is the answer: \emph{the kernel upgrade changes nothing}.
+Userspace is still duplicated in every comparable generation, and the kernel
+regime still agrees about a fifth of the time --- 18\% against 21\%, the same
+rate within noise, as expected if the mechanism is \texttt{RDRAND} mixed in per
+extraction, which both kernels do.
+
+This is the strongest form of the result, because it removes the obvious
+alternative explanation. Snapshot inheritance is orthogonal to kernel version: a
+newer kernel neither knows it was cloned nor reseeds on that basis, so upgrading
+the fleet does not fix the problem. It also confirms the mechanism account, since
+the predicted invariance of the kernel rate across versions is what we observe.
+
+The upgrade did fix the networking defect, which lets us settle the attribution of
+the routed-delivery negative result in Section~\ref{sec:neg}: with a working
+stack and a verified distinct fork address, routed delivery still fails, so that
+result is about the fork topologies rather than about the 4.14 virtio bug.
 
 \section{Three arms: delivery versus re-identification}
 \label{sec:arms}
@@ -418,10 +481,14 @@ the treatment effect but not to characterise tail behaviour at hundreds of
 descendants; the campaigns are single-snapshot, so we claim a result rather than a
 replicated one.
 
-\emph{One host class, one kernel, one hypervisor version.} The guest kernel is
-outside Firecracker's supported range and cannot do virtio DMA on this host, so no
-networked result is validated end to end and the negative results in
-Section~\ref{sec:neg} are about delivery channels we could not exercise further.
+\emph{Two kernels, one host class, one hypervisor version.} The main campaigns
+run on a 4.14.174 guest that Firecracker does not support and which cannot do
+virtio DMA on this host; Section~\ref{sec:crossversion} therefore repeats the
+divergence measurement on a supported 5.10.240 guest and finds the same regimes.
+The 5.10 campaign is at 24 forks rather than 40 and we did not repeat the
+three-arm fix evaluation on it. No egress or peer-to-peer measurement is
+validated: routed delivery to a fork fails on both kernels, and the tap frame is
+the only channel we could exercise.
 
 \emph{Modelled where not forked.} The nonce-reuse break models the snapshot's
 effect on a process's stream position with explicit state capture, rather than

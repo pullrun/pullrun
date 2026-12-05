@@ -13,6 +13,7 @@ references all resolved, zero overfull boxes.
 | alpine: `boot_id` 30/30, `uuid` 5/30 | second campaign, recorded in `hack/research/README.md` |
 | Arms 32/32/32 → 1 / 1 / 32 distinct | `hack/research/evidence/arms32/` (96 raw dumps) |
 | ECDSA key recovery | `hack/research/attack/ecdsa_nonce.py` |
+| 5.10 cross-version (24 forks, same regimes) | `hack/research/evidence/n24_510/` |
 
 Recompute any figure yourself:
 
@@ -54,8 +55,11 @@ explicitly labelled:
 ## Known weaknesses (stated in the paper, not hidden)
 
 - One host class, one hypervisor version, single snapshot per campaign.
-- Guest kernel is outside Firecracker's supported range and cannot do virtio DMA
-  on this host → no networked result validated end to end.
+- No networked result validated end to end. Routed delivery to a fork fails on
+  **both** 4.14 and 5.10, so the tap frame remains the only channel exercised;
+  egress and peer-to-peer are unmeasured.
+- The 5.10 cross-version campaign is 24 forks and repeats only the divergence
+  measurement, not the three-arm fix evaluation.
 - No TLS session tickets; TCP ISN is kernel-derived, not captured from real
   handshakes.
 
