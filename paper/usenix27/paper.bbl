@@ -1,45 +1,71 @@
-\begin{thebibliography}{1}
+\begin{thebibliography}{10}
 
-\bibitem{safe_to_resume2026}
+\bibitem{aws_snapstart}
+{Amazon Web Services}.
+\newblock Handling uniqueness with {Lambda SnapStart}.
+\newblock
+  \url{https://docs.aws.amazon.com/lambda/latest/dg/snapstart-uniqueness.html},
+  2026.
+
+\bibitem{safetoresume2026}
 {Anonymous}.
-\newblock Safe to resume? a security study of checkpoint and rollback in agent
-  systems.
+\newblock Safe to resume? {A} security study of checkpoint and rollback in
+  agent systems.
 \newblock arXiv preprint, 2026.
 
 \bibitem{brooker2021}
-Marc Brooker, Anthony Catangiu, et~al.
-\newblock Restoring uniqueness in microvm snapshots.
-\newblock {\em arXiv preprint arXiv:2102.12892}, 2021.
+Marc Brooker, Anthony Catangiu, Dan Danilov, Alexander Graf, Colm MacCarthaigh,
+  and Adrian Sandu.
+\newblock Restoring uniqueness in {MicroVM} snapshots.
+\newblock {\em arXiv:2102.12892}, 2021.
+
+\bibitem{corbet2022}
+Jonathan Corbet.
+\newblock Random numbers and virtual-machine forks.
+\newblock LWN.net, 11 March 2022, 2022.
 
 \bibitem{deltabox2026}
-Dong, He, Liu, Hou, Du, Xia, and Chen.
+Y.~Dong, Z.~He, X.~Liu, Y.~Hou, W.~Du, F.~Xia, and H.~Chen.
 \newblock Millisecond-scale sandbox checkpoint and rollback for stateful {AI}
   agents.
 \newblock arXiv:2605.22781, 2026.
 
 \bibitem{everspaugh2014}
-Adam Everspaugh et~al.
-\newblock Not-so-random numbers in virtualized linux and the whirlwind {RNG}.
-\newblock In {\em Proceedings of the IEEE Symposium on Security and Privacy},
-  2014.
+Adam Everspaugh, Yan Zhai, Robert Jellinek, Thomas Ristenpart, and Michael
+  Swift.
+\newblock Not-so-random numbers in virtualized {Linux} and the {Whirlwind RNG}.
+\newblock In {\em IEEE S\&P}, pages 559--574, 2014.
 
-\bibitem{firecracker_random}
+\bibitem{fc_kernel}
 {Firecracker Contributors}.
-\newblock Random for clones: Entropy in snapshotted microvms.
+\newblock Kernel support policy.
 \newblock
-  \url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/random-for-clones.md},
-  2024.
+  \url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/kernel-policy.md},
+  2026.
+
+\bibitem{fc_random}
+{Firecracker Contributors}.
+\newblock Randomness for clones.
+\newblock
+  \url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/snapshotting/random-for-clones.md},
+  2026.
+
+\bibitem{fc_snapshot}
+{Firecracker Contributors}.
+\newblock Snapshot support: Security and uniqueness.
+\newblock
+  \url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/snapshotting/snapshot-support.md},
+  2026.
 
 \bibitem{readie2026}
 {Readie Authors}.
-\newblock Readie: Learned snapshot selection for sandbox startup.
+\newblock Readie: Low-latency code sandboxes for {AI} agents.
 \newblock arXiv:2611.22171, 2026.
 
 \bibitem{ristenpart2010}
 Thomas Ristenpart and Scott Yilek.
 \newblock When good randomness goes bad: Virtual machine reset vulnerabilities
   and hedging deployed cryptography.
-\newblock In {\em Proceedings of the Network and Distributed System Security
-  Symposium (NDSS)}, 2010.
+\newblock In {\em NDSS}, 2010.
 
 \end{thebibliography}

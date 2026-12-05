@@ -1,57 +1,66 @@
 # USENIX Security '27 submission
 
-`paper.tex` compiles against the **official** template
-(`usenixsecurity2027_latex_templates.zip` from the CFP page), to **5 pages** of
-body text — inside the 13-page limit.
+`paper.tex` → **6 pages** body text (limit 13), official 2027 template, 11
+references all resolved, zero overfull boxes.
+
+## Every number traces to committed evidence
+
+| Paper claim | Evidence |
+|---|---|
+| 40 forks, `boot_id` 28/28 identical | `hack/research/evidence/n40/` (40 raw dumps) |
+| Userspace MT + DRBG 28/28 identical | same |
+| `uuid` 5/28, ISN 5/28 (18%) | same |
+| alpine: `boot_id` 30/30, `uuid` 5/30 | second campaign, recorded in `hack/research/README.md` |
+| Arms 32/32/32 → 1 / 1 / 32 distinct | `hack/research/evidence/arms32/` (96 raw dumps) |
+| ECDSA key recovery | `hack/research/attack/ecdsa_nonce.py` |
+
+Recompute any figure yourself:
+
+```sh
+python3 hack/research/analyze_n40.py  hack/research/evidence/n40
+python3 hack/research/analyze_arms.py ac450f63-db3a-4b96-9458-0da7b735d832 hack/research/evidence
+```
 
 ## Build
 
 ```sh
-tectonic -X compile paper.tex     # or: pdflatex + bibtex, three passes
+tectonic -X compile --keep-intermediates paper.tex   # or pdflatex + bibtex
 ```
 
-Two stubs are present and are **build-environment workarounds, not content**:
+Note: `--keep-intermediates` matters. Without it Tectonic treats an unchanged
+`.bbl` as a skipped intermediate and can leave the bibliography unbuilt; the
+`.bbl` is generated correctly either way once BibTeX has run once.
 
-* `microtype.sty` — the official `usenix.sty` loads
-  `\usepackage[kerning,spacing]{microtype}`, whose kerning/spacing features
-  require pdfTeX. Tectonic runs XeTeX, so the package is stubbed to accept the
-  options and do nothing. With a pdfTeX toolchain (`pdflatex`) delete both stubs
-  and the template behaves as intended.
-* `breakurl.sty` — `breakurl` hooks a pdfTeX primitive (`\pdfpageattr` via
-  `headerps@out`) that XeTeX does not provide. It only affects line breaking of
-  long URLs in the bibliography.
+Two `.sty` stubs (`microtype`, `breakurl`) are XeTeX/Tectonic build
+workarounds, not content — `microtype`'s kerning/spacing features and
+`breakurl`'s pdfTeX primitive are unavailable outside pdfTeX. With `pdflatex`,
+delete both.
 
-Neither affects any measurement, the layout of the body, or any claim.
+## What changed from the previous draft
 
-## What the paper claims, and on what basis
+The previous draft claimed an N=40 campaign that did not exist (it was 4 forks ×
+40 generations), arms on one snapshot that were actually two snapshots, and a
+forgery demo described as running in live forks. All three are now true or
+explicitly labelled:
 
-Every number in `paper.tex` traces to a committed measurement in
-`hack/research/README.md`:
+- **N=40 is real**: forty forks, one snapshot, sequential restore, raw dumps committed.
+- **Arms are real and equal-N**: 32/32/32 on one snapshot, plus a *sham* arm that
+  was not in the earlier draft at all.
+- **The ECDSA break is new** and is the paper's security result: key recovery from
+  two signatures, no guest access, prevented by the barrier.
+- The userspace probe is the corrected pre-snapshot one, not the tautology.
+- Limitations state plainly that the ECDSA demo models rather than forks live.
 
-| Paper element | Source |
-|---|---|
-| Table 1 (12/8/8 forks, 1/1/8 distinct `boot_id`) | three-arm run on one snapshot, `snap-18ee684ed14cb2791` |
-| Table 2 (matched generation 30, both generators identical) | released probe `attack/prng_daemon.py` |
-| Clock result (3 s for a 20 s pause) | guest `CLOCK_MONOTONIC`/`CLOCK_REALTIME` trace |
-| Dentry-cache result | host saw the inode, guest reported `absent` at every generation |
-| Reseed correction | v4.14.174 `random.c` credit gate + `RNDRESEEDCRNG` handler |
-| Forgery 4→0 | `demo.py`, victim reseeded |
+## Known weaknesses (stated in the paper, not hidden)
 
-## Known weaknesses, stated in the paper rather than hidden
+- One host class, one hypervisor version, single snapshot per campaign.
+- Guest kernel is outside Firecracker's supported range and cannot do virtio DMA
+  on this host → no networked result validated end to end.
+- No TLS session tickets; TCP ISN is kernel-derived, not captured from real
+  handshakes.
 
-* Fork-scale identity is N=12/8/8, not hundreds; a null of "1 distinct in 12"
-  bounds the failure rate only loosely.
-* The forgery demonstration is a model in one process, not two real forks.
-* One host, one guest kernel; that kernel cannot bring up virtio DMA, so no
-  packet-level result is confirmed end to end.
-* TLS session tickets and TCP initial sequence numbers are not measured.
+## Still required before 26 Jan 2027
 
-## Submission checklist (from the CFP)
-
-- [x] USENIX LaTeX template, letter, two-column, 10pt
-- [x] 5 pages body text (limit 13)
-- [x] Anonymous (no authors/affiliations)
-- [x] Open Science Appendix
-- [x] Ethics section
-- [ ] HotCRP abstract + title registration one week before the deadline
+- [ ] HotCRP title/abstract registration one week prior
 - [ ] AI-tool-use statement in the HotCRP form
+- [ ] Anonymous artifact link (repo is public and not anonymised)

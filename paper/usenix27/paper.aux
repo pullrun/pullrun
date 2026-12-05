@@ -15,62 +15,76 @@
 \global\let\hyper@last\relax 
 \gdef\HyperFirstAtBeginDocument#1{#1}
 \providecommand*\HyPL@Entry[1]{}
-\citation{firecracker_random}
-\citation{ristenpart2010,everspaugh2014}
+\citation{deltabox2026,readie2026}
+\citation{fc_snapshot}
+\citation{fc_random}
+\citation{aws_snapstart}
+\citation{brooker2021}
 \HyPL@Entry{0<</S/D>>}
 \@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {1.1}Motivation}{1}{subsection.1.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {1.2}Contributions}{1}{subsection.1.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {2}Background}{2}{section.2}\protected@file@percent }
-\newlabel{sec:background}{{2}{2}{Background}{section.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}MicroVM snapshots}{2}{subsection.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}The Linux CRNG}{2}{subsection.2.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Threat model}{2}{section.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {4}Method}{2}{section.4}\protected@file@percent }
-\newlabel{sec:method}{{4}{2}{Method}{section.4}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Platform}{2}{subsection.4.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Three arms}{2}{subsection.4.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}In-guest agent}{2}{subsection.4.3}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces One snapshot, three arms. Control and sham both collapse to the parent's \texttt  {boot\_id}; only the acting agent produces distinct identities.}}{2}{table.1}\protected@file@percent }
-\newlabel{tab:arms}{{1}{2}{One snapshot, three arms. Control and sham both collapse to the parent's \texttt {boot\_id}; only the acting agent produces distinct identities}{table.1}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Control arm, matched generation 30. Both userspace generators agree in all four forks because the stream position was inherited; the kernel \texttt  {uuid} diverged (4/4 distinct, not shown).}}{2}{table.2}\protected@file@percent }
-\newlabel{tab:userspace}{{2}{2}{Control arm, matched generation 30. Both userspace generators agree in all four forks because the stream position was inherited; the kernel \texttt {uuid} diverged (4/4 distinct, not shown)}{table.2}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {5}Results: identity}{2}{section.5}\protected@file@percent }
-\newlabel{sec:arms}{{5}{2}{Results: identity}{section.5}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {6}Results: userspace randomness}{2}{section.6}\protected@file@percent }
-\newlabel{sec:userspace}{{6}{2}{Results: userspace randomness}{section.6}{}}
-\@writefile{toc}{\contentsline {paragraph}{A measurement trap.}{2}{section*.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Correct instrumentation.}{2}{section*.2}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces What changes between arms and what does not. The two userspace rows are identical in every arm: no mechanism in the treated arm reaches them.}}{3}{table.3}\protected@file@percent }
-\newlabel{tab:regimes}{{3}{3}{What changes between arms and what does not. The two userspace rows are identical in every arm: no mechanism in the treated arm reaches them}{table.3}{}}
-\@writefile{toc}{\contentsline {paragraph}{Consequence.}{3}{section*.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Agreement across generations, not just at one point}{3}{subsection.6.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {7}Negative results: how a guest could learn it was cloned}{3}{section.7}\protected@file@percent }
-\newlabel{sec:negative}{{7}{3}{Negative results: how a guest could learn it was cloned}{section.7}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Clocks do not move}{3}{subsection.7.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}The dentry cache is restored too}{3}{subsection.7.2}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Why the three failures matter together}{3}{subsection.7.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}Routed delivery fails; a tapped frame works}{3}{subsection.7.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Contributions.}{1}{section*.1}\protected@file@percent }
 \citation{ristenpart2010}
 \citation{everspaugh2014}
 \citation{brooker2021}
-\citation{deltabox2026}
-\citation{readie2026}
-\citation{safe_to_resume2026}
-\@writefile{toc}{\contentsline {section}{\numberline {8}The standard remedy is incomplete on 4.14.y}{4}{section.8}\protected@file@percent }
-\newlabel{sec:reseed}{{8}{4}{The standard remedy is incomplete on 4.14.y}{section.8}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {9}Discussion: what a platform can promise}{4}{section.9}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {10}Limitations}{4}{section.10}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {11}Reproduction and artifact}{4}{section.11}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {12}Related work}{4}{section.12}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {13}Conclusion}{4}{section.13}\protected@file@percent }
+\citation{safetoresume2026}
+\citation{corbet2022}
+\citation{fc_kernel}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Background}{2}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{MicroVM snapshots.}{2}{section*.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{The Linux CRNG on 4.14.}{2}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Prior work.}{2}{section*.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Platform and threat model}{2}{section.3}\protected@file@percent }
+\newlabel{sec:platform}{{3}{2}{Platform and threat model}{section.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{Platform.}{2}{section*.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Threat model.}{2}{section*.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Method}{2}{section.4}\protected@file@percent }
+\newlabel{sec:method}{{4}{2}{Method}{section.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{In-guest sampling.}{2}{section*.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{The measurement trap we had to correct.}{2}{section*.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Sequential restore.}{2}{section*.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Three arms.}{2}{section*.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Forty forks: the split regime}{2}{section.5}\protected@file@percent }
+\newlabel{sec:n40}{{5}{2}{Forty forks: the split regime}{section.5}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Forty forks restored sequentially from one memory snapshot of a \texttt  {python:3.12-slim} guest (512\,MiB RAM, 512\,MiB rootfs). ``Identical'' counts generations in which every fork present at that generation reported the same value. Raw per-fork dumps are in the artifact.}}{3}{table.1}\protected@file@percent }
+\newlabel{tab:n40}{{1}{3}{Forty forks restored sequentially from one memory snapshot of a \texttt {python:3.12-slim} guest (512\,MiB RAM, 512\,MiB rootfs). ``Identical'' counts generations in which every fork present at that generation reported the same value. Raw per-fork dumps are in the artifact}{table.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Why the kernel half is only partial}{3}{subsection.5.1}\protected@file@percent }
+\newlabel{sec:why}{{5.1}{3}{Why the kernel half is only partial}{subsection.5.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Three arms: delivery versus re-identification}{3}{section.6}\protected@file@percent }
+\newlabel{sec:arms}{{6}{3}{Three arms: delivery versus re-identification}{section.6}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Equal fan-out, single snapshot, one flag between arms. Control and sham are identical, so delivery alone performs no re-identification.}}{3}{table.2}\protected@file@percent }
+\newlabel{tab:arms}{{2}{3}{Equal fan-out, single snapshot, one flag between arms. Control and sham are identical, so delivery alone performs no re-identification}{table.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces What each arm changes and what it does not. The two userspace rows are identical in all three arms: nothing in the treated arm reaches them.}}{3}{table.3}\protected@file@percent }
+\newlabel{tab:regimes}{{3}{3}{What each arm changes and what it does not. The two userspace rows are identical in all three arms: nothing in the treated arm reaches them}{table.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Closing the impact chain: nonce reuse}{3}{section.7}\protected@file@percent }
+\newlabel{sec:ecdsa}{{7}{3}{Closing the impact chain: nonce reuse}{section.7}{}}
+\citation{fc_kernel}
+\citation{aws_snapstart}
+\@writefile{toc}{\contentsline {section}{\numberline {8}Negative results: what a resumed guest cannot see}{4}{section.8}\protected@file@percent }
+\newlabel{sec:neg}{{8}{4}{Negative results: what a resumed guest cannot see}{section.8}{}}
+\@writefile{toc}{\contentsline {paragraph}{Clocks do not jump.}{4}{section*.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{A file in the rootfs is invisible.}{4}{section*.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Routed delivery fails silently.}{4}{section*.13}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{What works.}{4}{section*.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}The standard remedy is incomplete on 4.14.y}{4}{section.9}\protected@file@percent }
+\newlabel{sec:correction}{{9}{4}{The standard remedy is incomplete on 4.14.y}{section.9}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {10}Discussion}{4}{section.10}\protected@file@percent }
+\citation{fc_snapshot}
 \bibstyle{plain}
 \bibdata{refs}
-\bibcite{safe_to_resume2026}{1}
-\bibcite{brooker2021}{2}
-\bibcite{deltabox2026}{3}
-\bibcite{everspaugh2014}{4}
-\bibcite{firecracker_random}{5}
-\bibcite{readie2026}{6}
-\bibcite{ristenpart2010}{7}
-\gdef \@abspage@last{5}
+\bibcite{aws_snapstart}{1}
+\bibcite{safetoresume2026}{2}
+\bibcite{brooker2021}{3}
+\bibcite{corbet2022}{4}
+\bibcite{deltabox2026}{5}
+\bibcite{everspaugh2014}{6}
+\@writefile{toc}{\contentsline {section}{\numberline {11}Limitations}{5}{section.11}\protected@file@percent }
+\newlabel{sec:limits}{{11}{5}{Limitations}{section.11}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {12}Ethical considerations}{5}{section.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Artifacts.}{5}{section*.16}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Reproduction.}{5}{section*.17}\protected@file@percent }
+\bibcite{fc_kernel}{7}
+\bibcite{fc_random}{8}
+\bibcite{fc_snapshot}{9}
+\bibcite{readie2026}{10}
+\bibcite{ristenpart2010}{11}
+\gdef \@abspage@last{6}

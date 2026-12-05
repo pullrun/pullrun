@@ -326,182 +326,204 @@ Package: booktabs 2020/01/12 v1.61803398 Publication quality tables
 \@lastruleclass=\count282
 \@thisrulewidth=\dimen164
 )
-(listings.sty
-\lst@mode=\count283
-\lst@gtempboxa=\box53
-\lst@token=\toks24
-\lst@length=\count284
-\lst@currlwidth=\dimen165
-\lst@column=\count285
-\lst@pos=\count286
-\lst@lostspace=\dimen166
-\lst@width=\dimen167
-\lst@newlines=\count287
-\lst@lineno=\count288
-\lst@maxwidth=\dimen168
- (lstmisc.sty
-File: lstmisc.sty 2020/03/24 1.8d (Carsten Heinz)
-\c@lstnumber=\count289
-\lst@skipnumbers=\count290
-\lst@framebox=\box54
-) (listings.cfg
-File: listings.cfg 2020/03/24 1.8d listings configuration
-))
-Package: listings 2020/03/24 1.8d (Carsten Heinz)
- (l3backend-xetex.def
+(l3backend-xetex.def
 File: l3backend-xetex.def 2022-02-07 L3 backend support: XeTeX
-\c__kernel_sys_dvipdfmx_version_int=\count291
-\l__color_backend_stack_int=\count292
-\g__color_backend_stack_int=\count293
-\g__graphics_track_int=\count294
-\l__pdf_internal_box=\box55
-\g__pdf_backend_object_int=\count295
-\g__pdf_backend_annotation_int=\count296
-\g__pdf_backend_link_int=\count297
+\c__kernel_sys_dvipdfmx_version_int=\count283
+\l__color_backend_stack_int=\count284
+\g__color_backend_stack_int=\count285
+\g__graphics_track_int=\count286
+\l__pdf_internal_box=\box53
+\g__pdf_backend_object_int=\count287
+\g__pdf_backend_annotation_int=\count288
+\g__pdf_backend_link_int=\count289
 ) (paper.aux)
 \openout1 = `paper.aux'.
 
-LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 10.
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for OMS/pzccm/m/n on input line 10.
+LaTeX Font Info:    Checking defaults for OML/cmm/m/it on input line 8.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for OMS/pzccm/m/n on input line 8.
 LaTeX Font Info:    Trying to load font information for OMS+pzccm on input line
- 10.
-
-(omspzccm.fd
+ 8.
+ (omspzccm.fd
 File: omspzccm.fd 2000/01/03 Fontinst v1.801 font definitions for OMS/pzccm.
 )
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 10.
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 10.
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 10.
-LaTeX Font Info:    Trying to load font information for TS1+cmr on input line 1
-0.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for OT1/cmr/m/n on input line 8.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for T1/cmr/m/n on input line 8.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for TS1/cmr/m/n on input line 8.
+LaTeX Font Info:    Trying to load font information for TS1+cmr on input line 8
+.
  (ts1cmr.fd
 File: ts1cmr.fd 2019/12/16 v2.5j Standard LaTeX font definitions
 )
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for TU/lmr/m/n on input line 10.
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 10.
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 10.
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 10.
-LaTeX Font Info:    ... okay on input line 10.
-LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 10.
-LaTeX Font Info:    ... okay on input line 10.
-Package hyperref Info: Link coloring ON on input line 10.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for TU/lmr/m/n on input line 8.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for OMX/cmex/m/n on input line 8.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for U/cmr/m/n on input line 8.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for PD1/pdf/m/n on input line 8.
+LaTeX Font Info:    ... okay on input line 8.
+LaTeX Font Info:    Checking defaults for PU/pdf/m/n on input line 8.
+LaTeX Font Info:    ... okay on input line 8.
+Package hyperref Info: Link coloring ON on input line 8.
  (nameref.sty
 Package: nameref 2021-04-02 v2.47 Cross-referencing by name of section
- (refcount.sty
+
+(refcount.sty
 Package: refcount 2019/12/15 v3.6 Data extraction from label references (HO)
 ) (gettitlestring.sty
 Package: gettitlestring 2019/12/15 v1.6 Cleanup title references (HO)
 )
-\c@section@level=\count298
+\c@section@level=\count290
 )
-LaTeX Info: Redefining \ref on input line 10.
-LaTeX Info: Redefining \pageref on input line 10.
-LaTeX Info: Redefining \nameref on input line 10.
-
-(paper.out) (paper.out)
+LaTeX Info: Redefining \ref on input line 8.
+LaTeX Info: Redefining \pageref on input line 8.
+LaTeX Info: Redefining \nameref on input line 8.
+ (paper.out) (paper.out)
 \@outlinefile=\write3
 \openout3 = `paper.out'.
 
-\c@lstlisting=\count299
 LaTeX Font Info:    Trying to load font information for OT1+ptmcm on input line
- 16.
+ 14.
  (ot1ptmcm.fd
 File: ot1ptmcm.fd 2000/01/03 Fontinst v1.801 font definitions for OT1/ptmcm.
 )
 LaTeX Font Info:    Trying to load font information for OML+ptmcm on input line
- 16.
- (omlptmcm.fd
+ 14.
+
+(omlptmcm.fd
 File: omlptmcm.fd 2000/01/03 Fontinst v1.801 font definitions for OML/ptmcm.
 )
 LaTeX Font Info:    Trying to load font information for OMX+psycm on input line
- 16.
+ 14.
  (omxpsycm.fd
 File: omxpsycm.fd 2000/01/03 Fontinst v1.801 font definitions for OMX/psycm.
 )
 LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <12> not available
-(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 16.
+(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 14.
 LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <9> not available
-(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 16.
+(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 14.
 LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <7> not available
-(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 16.
-
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
-LaTeX Font Info:    Trying to load font information for TS1+ptm on input line 6
-2.
- (ts1ptm.fd
-File: ts1ptm.fd 2001/06/04 font definitions for TS1/ptm.
-)
-Underfull \hbox (badness 4726) in paragraph at lines 62--65
-\T1/ptm/m/n/10 snap-shot that sep-a-rates sig-nal de-liv-ery from re-
- []
-
-
-Underfull \vbox (badness 2653) has occurred while \output is active []
-
+(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 14.
+LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <10> not available
+(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 17.
+LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <7.4> not available
+(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 17.
+LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <6> not available
+(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 17.
  [1
 
 
 ]
 LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <8> not available
-(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 127.
-LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <6> not available
-(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 127.
+(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 182.
 LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <5> not available
-(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 127.
-LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <10> not available
-(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 154.
-LaTeX Font Info:    Font shape `OT1/ptm/bx/n' in size <7.4> not available
-(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 154.
-
-Underfull \hbox (badness 3612) in paragraph at lines 160--165
- []\T1/ptm/b/n/10 Correct in-stru-men-ta-tion.[] \T1/ptm/m/n/10 A per-sis-tent 
-guest pro-cess
+(Font)              Font shape `OT1/ptm/b/n' tried instead on input line 182.
+ [2]
+Underfull \hbox (badness 10000) in paragraph at lines 232--232
+[]\T1/ptm/b/n/12 Three arms: de-liv-ery ver-sus re-
  []
 
 
-Underfull \hbox (badness 1270) in paragraph at lines 182--182
-[]\T1/ptm/m/n/10 Table 2: []Control arm, matched gen-er-a-tion 30. Both
- []
+Underfull \vbox (badness 1490) has occurred while \output is active []
 
-[2]
-Underfull \vbox (badness 4366) has occurred while \output is active []
-
-
-Underfull \hbox (badness 1297) in paragraph at lines 267--267
-[]\T1/ptm/b/n/12 Routed de-liv-ery fails; a tapped frame
- []
-
-
-Underfull \hbox (badness 2662) in paragraph at lines 278--278
+ [3]
+Underfull \hbox (badness 2662) in paragraph at lines 369--369
 []\T1/ptm/b/n/12 The stan-dard rem-edy is in-com-plete on
  []
 
-[3]
-Underfull \hbox (badness 10000) in paragraph at lines 285--292
-[]\T1/ptm/m/n/10 A version-pinned claim we had to cor-rect:
+[4]
+LaTeX Font Info:    Trying to load font information for TS1+ptm on input line 4
+48.
+ (ts1ptm.fd
+File: ts1ptm.fd 2001/06/04 font definitions for TS1/ptm.
+) (paper.bbl
+Underfull \hbox (badness 6944) in paragraph at lines 4--9
+[]\T1/ptm/m/n/10 Amazon Web Ser-vices.  Han-dling unique-ness
  []
 
 
-Underfull \hbox (badness 5231) in paragraph at lines 285--292
-\T1/pcr/m/n/10 RNDRESEEDCRNG \T1/ptm/m/n/10 is ab-sent from the up-stream \T1/p
-cr/m/n/10 v4.14
+Underfull \hbox (badness 6978) in paragraph at lines 4--9
+\T1/ptm/m/n/10 with Lambda Snap-Start.  [][]$\T1/pcr/m/n/10 https : / / docs . 
+aws .
  []
 
 
-Underfull \vbox (badness 1975) has occurred while \output is active []
+Underfull \hbox (badness 10000) in paragraph at lines 4--9
+\T1/pcr/m/n/10 amazon . com / lambda / latest / dg / snapstart -[]
+ []
 
- [4]
-(paper.bbl) [5] (paper.aux)
+
+Underfull \hbox (badness 3482) in paragraph at lines 17--21
+[]\T1/ptm/m/n/10 Marc Brooker, An-thony Catangiu, Dan Danilov,
+ []
+
+
+Underfull \hbox (badness 1509) in paragraph at lines 17--21
+\T1/ptm/m/n/10 Alexan-der Graf, Colm Mac-Carthaigh, and Adrian
+ []
+
+
+Underfull \hbox (badness 1789) in paragraph at lines 23--26
+[]\T1/ptm/m/n/10 Jonathan Cor-bet.  Ran-dom num-bers and virtual-
+ []
+
+[5]
+Underfull \hbox (badness 6236) in paragraph at lines 40--45
+[]\T1/ptm/m/n/10 Firecracker Con-trib-u-tors.  Ker-nel sup-port pol-
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 40--45
+\T1/ptm/m/n/10 icy.  [][]$\T1/pcr/m/n/10 https : / / github . com / firecracker
+ -[]
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 40--45
+\T1/pcr/m/n/10 microvm / firecracker / blob / main / docs / kernel -[]
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 47--52
+[]\T1/ptm/m/n/10 Firecracker Con-trib-u-tors.  Ran-dom-ness for
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 47--52
+\T1/ptm/m/n/10 clones.  [][]$\T1/pcr/m/n/10 https : / / github . com / firecrac
+ker -[]
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 47--52
+\T1/pcr/m/n/10 microvm / firecracker / blob / main / docs /
+ []
+
+
+Underfull \hbox (badness 1490) in paragraph at lines 54--59
+[]\T1/ptm/m/n/10 Firecracker Con-trib-u-tors.  Snap-shot sup-port: Se-
+ []
+
+
+Underfull \hbox (badness 5217) in paragraph at lines 54--59
+\T1/ptm/m/n/10 cu-rity and unique-ness.  [][]$\T1/pcr/m/n/10 https : / / github
+ . com /
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 54--59
+\T1/pcr/m/n/10 firecracker -[] microvm / firecracker / blob / main /
+ []
+
+) [6
+
+] (paper.aux)
 Package rerunfilecheck Info: File `paper.out' has not changed.
-(rerunfilecheck)             Checksum: DCA89F37F531966F2FF0549DC7791781;4182.
+(rerunfilecheck)             Checksum: 2E6F737A0549EB212CE375649638C19C;2358.
  )
-Output written on paper.xdv (5 pages, 41532 bytes).
+Output written on paper.xdv (6 pages, 48200 bytes).

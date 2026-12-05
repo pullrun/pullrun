@@ -1,54 +1,65 @@
 @inproceedings{ristenpart2010,
-  author    = {Thomas Ristenpart and Scott Yilek},
-  title     = {When Good Randomness Goes Bad: Virtual Machine Reset Vulnerabilities and Hedging Deployed Cryptography},
-  booktitle = {Proceedings of the Network and Distributed System Security Symposium (NDSS)},
-  year      = {2010}
+  author = {Ristenpart, Thomas and Yilek, Scott},
+  title = {When Good Randomness Goes Bad: Virtual Machine Reset Vulnerabilities and Hedging Deployed Cryptography},
+  booktitle = {NDSS}, year = {2010}
 }
 @inproceedings{everspaugh2014,
-  author    = {Adam Everspaugh and others},
-  title     = {Not-So-Random Numbers in Virtualized Linux and the Whirlwind {RNG}},
-  booktitle = {Proceedings of the IEEE Symposium on Security and Privacy},
-  year      = {2014}
+  author = {Everspaugh, Adam and Zhai, Yan and Jellinek, Robert and Ristenpart, Thomas and Swift, Michael},
+  title = {Not-So-Random Numbers in Virtualized {Linux} and the {Whirlwind RNG}},
+  booktitle = {IEEE S\&P}, pages = {559--574}, year = {2014}
 }
 @article{brooker2021,
-  author  = {Marc Brooker and Anthony Catangiu and others},
-  title   = {Restoring Uniqueness in MicroVM Snapshots},
-  journal = {arXiv preprint arXiv:2102.12892},
-  year    = {2021}
+  author = {Brooker, Marc and Catangiu, Anthony and Danilov, Dan and Graf, Alexander and MacCarthaigh, Colm and Sandu, Adrian},
+  title = {Restoring Uniqueness in {MicroVM} Snapshots},
+  journal = {arXiv:2102.12892}, year = {2021}
 }
-@misc{firecracker_random,
-  author       = {{Firecracker Contributors}},
-  title        = {Random for Clones: Entropy in Snapshotted MicroVMs},
-  howpublished = {\url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/random-for-clones.md}},
-  year         = {2024}
+@misc{fc_snapshot,
+  author = {{Firecracker Contributors}},
+  title = {Snapshot Support: Security and Uniqueness},
+  howpublished = {\url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/snapshotting/snapshot-support.md}},
+  year = {2026}
 }
-@misc{firecracker_kernel_policy,
-  author       = {{Firecracker Contributors}},
-  title        = {Kernel Support Policy},
+@misc{fc_random,
+  author = {{Firecracker Contributors}},
+  title = {Randomness for Clones},
+  howpublished = {\url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/snapshotting/random-for-clones.md}},
+  year = {2026}
+}
+@misc{fc_kernel,
+  author = {{Firecracker Contributors}},
+  title = {Kernel Support Policy},
   howpublished = {\url{https://github.com/firecracker-microvm/firecracker/blob/main/docs/kernel-policy.md}},
-  year         = {2024}
+  year = {2026}
 }
-@misc{linux414,
-  author       = {{Linux Kernel Community}},
-  title        = {Linux 4.14.174: {drivers/char/random.c} and {include/uapi/linux/random.h}},
+@misc{linux414174,
+  author = {{Linux Kernel Community}},
+  title = {Linux v4.14.174: {drivers/char/random.c}, {include/uapi/linux/random.h}},
   howpublished = {\url{https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/?h=v4.14.174}},
-  year         = {2020}
+  year = {2020}
+}
+@misc{aws_snapstart,
+  author = {{Amazon Web Services}},
+  title = {Handling Uniqueness with {Lambda SnapStart}},
+  howpublished = {\url{https://docs.aws.amazon.com/lambda/latest/dg/snapstart-uniqueness.html}},
+  year = {2026}
 }
 @misc{deltabox2026,
-  author       = {Dong and He and Liu and Hou and Du and Xia and Chen},
-  title        = {Millisecond-Scale Sandbox Checkpoint and Rollback for Stateful {AI} Agents},
-  howpublished = {arXiv:2605.22781},
-  year         = {2026}
+  author = {Dong, Y. and He, Z. and Liu, X. and Hou, Y. and Du, W. and Xia, F. and Chen, H.},
+  title = {Millisecond-Scale Sandbox Checkpoint and Rollback for Stateful {AI} Agents},
+  howpublished = {arXiv:2605.22781}, year = {2026}
 }
 @misc{readie2026,
-  author       = {{Readie Authors}},
-  title        = {Readie: Learned Snapshot Selection for Sandbox Startup},
-  howpublished = {arXiv:2611.22171},
-  year         = {2026}
+  author = {{Readie Authors}},
+  title = {Readie: Low-Latency Code Sandboxes for {AI} Agents},
+  howpublished = {arXiv:2611.22171}, year = {2026}
 }
-@misc{safe_to_resume2026,
-  author       = {{Anonymous}},
-  title        = {Safe to Resume? A Security Study of Checkpoint and Rollback in Agent Systems},
-  howpublished = {arXiv preprint},
-  year         = {2026}
+@misc{safetoresume2026,
+  author = {{Anonymous}},
+  title = {Safe to Resume? {A} Security Study of Checkpoint and Rollback in Agent Systems},
+  howpublished = {arXiv preprint}, year = {2026}
+}
+@misc{corbet2022,
+  author = {Corbet, Jonathan},
+  title = {Random Numbers and Virtual-Machine Forks},
+  howpublished = {LWN.net, 11 March 2022}, year = {2022}
 }
